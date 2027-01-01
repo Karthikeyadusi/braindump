@@ -1,12 +1,19 @@
 import { openDB, type IDBPDatabase } from "idb";
 import type { Dump, Task, LegacyDump } from "../types/dump";
 import type { DailyLog, DailyLogEntry } from "../types/dailyLog";
-import { getISOWeekKey, getMonthKey } from "../utils/date.ts";
+import type { WeeklyReview } from "../types/weeklyReview";
+import {
+  getISOWeekBounds,
+  getISOWeekKey,
+  getMonthKey,
+} from "../utils/date.ts";
 
 const DB_NAME = "braindump-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_NAME = "dumps";
 const DAILY_LOGS_STORE = "dailyLogs";
+const WEEKLY_REVIEWS_STORE = "weeklyReviews";
+const ISO_WEEK_KEY_PATTERN = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 
@@ -24,6 +31,16 @@ function getDB(): Promise<IDBPDatabase> {
           });
           store.createIndex("monthKey", "monthKey");
           store.createIndex("weekKey", "weekKey");
+          store.createIndex("updatedAt", "updatedAt");
+        }
+        if (
+          oldVersion < 3 &&
+          !db.objectStoreNames.contains(WEEKLY_REVIEWS_STORE)
+        ) {
+          const store = db.createObjectStore(WEEKLY_REVIEWS_STORE, {
+            keyPath: "weekKey",
+          });
+          store.createIndex("endDate", "endDate");
           store.createIndex("updatedAt", "updatedAt");
         }
       },
@@ -123,6 +140,55 @@ function normalizeDailyLogEntries(
   return entries;
 }
 
+function coerceText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value == null) return "";
+  return String(value);
+}
+
+export function normalizeWeeklyReview(raw: unknown): WeeklyReview {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Invalid weekly review record.");
+  }
+
+  const record = raw as Record<string, unknown>;
+  const weekKey = record.weekKey;
+  if (typeof weekKey !== "string" || !ISO_WEEK_KEY_PATTERN.test(weekKey)) {
+    throw new Error(
+      "Invalid weekly review: weekKey must be a valid ISO week (YYYY-Www)."
+    );
+  }
+
+  const { startDate, endDate } = getISOWeekBounds(weekKey);
+  const now = new Date().toISOString();
+  const createdAt = asNonEmptyString(record.createdAt) ?? now;
+  const updatedAt = asNonEmptyString(record.updatedAt) ?? createdAt;
+  const rawSourceWinId = asNonEmptyString(record.sourceWinId);
+  const rawSourceWinDate = asNonEmptyString(record.sourceWinDate);
+  const sourceWinDate =
+    rawSourceWinDate !== null && DATE_KEY_PATTERN.test(rawSourceWinDate)
+      ? rawSourceWinDate
+      : null;
+  const hasLinkedSource = rawSourceWinId !== null && sourceWinDate !== null;
+  const status = record.status === "closed" ? "closed" : "open";
+
+  return {
+    weekKey,
+    startDate,
+    endDate,
+    bestThing: coerceText(record.bestThing),
+    sourceWinId: hasLinkedSource ? rawSourceWinId : null,
+    sourceWinDate: hasLinkedSource ? sourceWinDate : null,
+    reflection: coerceText(record.reflection),
+    nextWeekFocus: coerceText(record.nextWeekFocus),
+    status,
+    createdAt,
+    updatedAt,
+    closedAt:
+      status === "closed" ? asNonEmptyString(record.closedAt) : null,
+  };
+}
+
 export function normalizeDailyLog(raw: unknown): DailyLog {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("Invalid daily log record.");
@@ -152,6 +218,8 @@ export function normalizeDailyLog(raw: unknown): DailyLog {
       : record.summary == null
         ? ""
         : String(record.summary);
+  const takeaway =
+    typeof record.takeaway === "string" ? record.takeaway.trim() : "";
   const status = record.status === "closed" ? "closed" : "open";
 
   return {
@@ -161,6 +229,7 @@ export function normalizeDailyLog(raw: unknown): DailyLog {
     wins: normalizeDailyLogEntries(record.wins, createdAt),
     losses: normalizeDailyLogEntries(record.losses, createdAt),
     summary,
+    takeaway,
     status,
     createdAt,
     updatedAt,
@@ -187,6 +256,28 @@ export async function getAllDailyLogs(): Promise<DailyLog[]> {
   return rawLogs
     .map((raw) => normalizeDailyLog(raw))
     .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export async function getWeeklyReview(
+  weekKey: string
+): Promise<WeeklyReview | undefined> {
+  const db = await getDB();
+  const raw = await db.get(WEEKLY_REVIEWS_STORE, weekKey);
+  if (!raw) return undefined;
+  return normalizeWeeklyReview(raw);
+}
+
+export async function putWeeklyReview(review: WeeklyReview): Promise<void> {
+  const db = await getDB();
+  await db.put(WEEKLY_REVIEWS_STORE, normalizeWeeklyReview(review));
+}
+
+export async function getAllWeeklyReviews(): Promise<WeeklyReview[]> {
+  const db = await getDB();
+  const rawReviews = await db.getAll(WEEKLY_REVIEWS_STORE);
+  return rawReviews
+    .map((raw) => normalizeWeeklyReview(raw))
+    .sort((a, b) => b.weekKey.localeCompare(a.weekKey));
 }
 
 export async function getAllDumps(): Promise<Dump[]> {
@@ -246,20 +337,35 @@ export async function clearAllDumps(): Promise<void> {
 
 export async function clearAllData(): Promise<void> {
   const db = await getDB();
-  const tx = db.transaction([STORE_NAME, DAILY_LOGS_STORE], "readwrite");
+  const tx = db.transaction(
+    [STORE_NAME, DAILY_LOGS_STORE, WEEKLY_REVIEWS_STORE],
+    "readwrite"
+  );
   await tx.objectStore(STORE_NAME).clear();
   await tx.objectStore(DAILY_LOGS_STORE).clear();
+  await tx.objectStore(WEEKLY_REVIEWS_STORE).clear();
   await tx.done;
 }
 
 export type ImportMode = "merge" | "replace";
 
-export type BackupV2 = {
+export type BackupStoreName = "dumps" | "dailyLogs" | "weeklyReviews";
+
+export type BackupV3 = {
   app: "braindump";
-  schemaVersion: 2;
+  schemaVersion: 3;
   exportedAt: string;
   dumps: Dump[];
   dailyLogs: DailyLog[];
+  weeklyReviews: WeeklyReview[];
+};
+
+export type ParsedBackup = {
+  version: 1 | 2 | 3;
+  dumps: Dump[];
+  dailyLogs: DailyLog[];
+  weeklyReviews: WeeklyReview[];
+  stores: BackupStoreName[];
 };
 
 function validateAndMigrateDumps(rawDumps: unknown[]): Dump[] {
@@ -284,6 +390,12 @@ function validateAndNormalizeDailyLogs(rawLogs: unknown[]): DailyLog[] {
   return rawLogs.map((raw) => normalizeDailyLog(raw));
 }
 
+function validateAndNormalizeWeeklyReviews(
+  rawReviews: unknown[]
+): WeeklyReview[] {
+  return rawReviews.map((raw) => normalizeWeeklyReview(raw));
+}
+
 export async function importDumps(
   rawDumps: unknown,
   mode: ImportMode
@@ -305,27 +417,15 @@ export async function importDumps(
   await tx.done;
 }
 
-export async function exportBackup(): Promise<BackupV2> {
-  const [dumps, dailyLogs] = await Promise.all([
-    getAllDumps(),
-    getAllDailyLogs(),
-  ]);
-  return {
-    app: "braindump",
-    schemaVersion: 2,
-    exportedAt: new Date().toISOString(),
-    dumps,
-    dailyLogs,
-  };
-}
-
-export async function importBackup(
-  raw: unknown,
-  mode: ImportMode
-): Promise<void> {
+export function parseBackup(raw: unknown): ParsedBackup {
   if (Array.isArray(raw)) {
-    await importDumps(raw, mode);
-    return;
+    return {
+      version: 1,
+      dumps: validateAndMigrateDumps(raw),
+      dailyLogs: [],
+      weeklyReviews: [],
+      stores: ["dumps"],
+    };
   }
 
   if (raw === null || typeof raw !== "object") {
@@ -333,29 +433,97 @@ export async function importBackup(
   }
 
   const envelope = raw as Record<string, unknown>;
-  if (envelope.app !== "braindump" || envelope.schemaVersion !== 2) {
+  if (envelope.app !== "braindump") {
     throw new Error("Unsupported backup format.");
   }
-  if (!Array.isArray(envelope.dumps) || !Array.isArray(envelope.dailyLogs)) {
-    throw new Error("Invalid backup: dumps and dailyLogs must be arrays.");
+
+  if (envelope.schemaVersion === 2) {
+    if (!Array.isArray(envelope.dumps) || !Array.isArray(envelope.dailyLogs)) {
+      throw new Error("Invalid backup: dumps and dailyLogs must be arrays.");
+    }
+    return {
+      version: 2,
+      dumps: validateAndMigrateDumps(envelope.dumps),
+      dailyLogs: validateAndNormalizeDailyLogs(envelope.dailyLogs),
+      weeklyReviews: [],
+      stores: ["dumps", "dailyLogs"],
+    };
   }
 
-  const migratedDumps = validateAndMigrateDumps(envelope.dumps);
-  const normalizedLogs = validateAndNormalizeDailyLogs(envelope.dailyLogs);
+  if (envelope.schemaVersion === 3) {
+    if (
+      !Array.isArray(envelope.dumps) ||
+      !Array.isArray(envelope.dailyLogs) ||
+      !Array.isArray(envelope.weeklyReviews)
+    ) {
+      throw new Error(
+        "Invalid backup: dumps, dailyLogs, and weeklyReviews must be arrays."
+      );
+    }
+    return {
+      version: 3,
+      dumps: validateAndMigrateDumps(envelope.dumps),
+      dailyLogs: validateAndNormalizeDailyLogs(envelope.dailyLogs),
+      weeklyReviews: validateAndNormalizeWeeklyReviews(
+        envelope.weeklyReviews
+      ),
+      stores: ["dumps", "dailyLogs", "weeklyReviews"],
+    };
+  }
 
+  throw new Error("Unsupported backup format.");
+}
+
+export async function exportBackup(): Promise<BackupV3> {
+  const [dumps, dailyLogs, weeklyReviews] = await Promise.all([
+    getAllDumps(),
+    getAllDailyLogs(),
+    getAllWeeklyReviews(),
+  ]);
+  return {
+    app: "braindump",
+    schemaVersion: 3,
+    exportedAt: new Date().toISOString(),
+    dumps,
+    dailyLogs,
+    weeklyReviews,
+  };
+}
+
+export async function importBackup(
+  raw: unknown,
+  mode: ImportMode
+): Promise<void> {
+  const parsed = parseBackup(raw);
   const db = await getDB();
-  const tx = db.transaction([STORE_NAME, DAILY_LOGS_STORE], "readwrite");
-  const dumpsStore = tx.objectStore(STORE_NAME);
-  const logsStore = tx.objectStore(DAILY_LOGS_STORE);
+  const tx = db.transaction(parsed.stores, "readwrite");
+
   if (mode === "replace") {
-    await dumpsStore.clear();
-    await logsStore.clear();
+    for (const storeName of parsed.stores) {
+      await tx.objectStore(storeName).clear();
+    }
   }
-  for (const dump of migratedDumps) {
-    await dumpsStore.put(dump);
+
+  if (parsed.stores.includes("dumps")) {
+    const dumpsStore = tx.objectStore(STORE_NAME);
+    for (const dump of parsed.dumps) {
+      await dumpsStore.put(dump);
+    }
   }
-  for (const log of normalizedLogs) {
-    await logsStore.put(log);
+
+  if (parsed.stores.includes("dailyLogs")) {
+    const logsStore = tx.objectStore(DAILY_LOGS_STORE);
+    for (const log of parsed.dailyLogs) {
+      await logsStore.put(log);
+    }
   }
+
+  if (parsed.stores.includes("weeklyReviews")) {
+    const reviewsStore = tx.objectStore(WEEKLY_REVIEWS_STORE);
+    for (const review of parsed.weeklyReviews) {
+      await reviewsStore.put(review);
+    }
+  }
+
   await tx.done;
 }

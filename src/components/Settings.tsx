@@ -1,13 +1,18 @@
 import { useState, useRef, useEffect } from "react";
-import type { ImportMode } from "../db/database";
+import {
+  parseBackup,
+  type BackupStoreName,
+  type ImportMode,
+} from "../db/database";
 import { useTheme, type ThemePreference } from "../hooks/useTheme";
 
 interface SettingsProps {
-  onExport: () => Promise<string>;
+  onExport: () => Promise<void>;
   onImport: (json: string, mode: ImportMode) => Promise<void>;
   onClearAll: () => Promise<void>;
   existingCount: number;
   existingDailyLogCount: number;
+  existingWeeklyReviewCount: number;
   cutoffHour: number;
   onCutoffHourChange: (hour: number) => void;
   isOpen: boolean;
@@ -31,12 +36,49 @@ function formatCutoffHour(hour: number): string {
   return hour === 0 ? "12 AM (midnight)" : `${hour} AM`;
 }
 
+type PendingReplace = {
+  text: string;
+  stores: BackupStoreName[];
+};
+
+function formatReplaceSummary(
+  stores: BackupStoreName[],
+  dumpCount: number,
+  dailyLogCount: number,
+  weeklyReviewCount: number
+): string {
+  const parts: string[] = [];
+  if (stores.includes("dumps")) {
+    parts.push(`${dumpCount} ${dumpCount === 1 ? "dump" : "dumps"}`);
+  }
+  if (stores.includes("dailyLogs")) {
+    parts.push(
+      `${dailyLogCount} ${dailyLogCount === 1 ? "daily log" : "daily logs"}`
+    );
+  }
+  if (stores.includes("weeklyReviews")) {
+    parts.push(
+      `${weeklyReviewCount} ${
+        weeklyReviewCount === 1 ? "weekly review" : "weekly reviews"
+      }`
+    );
+  }
+  const joined =
+    parts.length <= 1
+      ? (parts[0] ?? "")
+      : parts.length === 2
+        ? `${parts[0]} and ${parts[1]}`
+        : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+  return `Replace all local data? ${joined} will be replaced.`;
+}
+
 export default function Settings({
   onExport,
   onImport,
   onClearAll,
   existingCount,
   existingDailyLogCount,
+  existingWeeklyReviewCount,
   cutoffHour,
   onCutoffHourChange,
   isOpen,
@@ -47,7 +89,8 @@ export default function Settings({
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<ImportMode>("merge");
-  const [pendingReplace, setPendingReplace] = useState<string | null>(null);
+  const [pendingReplace, setPendingReplace] =
+    useState<PendingReplace | null>(null);
   const [persistentStorage, setPersistentStorage] = useState<boolean | null>(null);
   const [storageStatus, setStorageStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -78,14 +121,7 @@ export default function Settings({
 
   const handleExport = async () => {
     try {
-      const data = await onExport();
-      const blob = new Blob([data], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `braindump-backup-${new Date().toISOString().split("T")[0]}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await onExport();
     } catch {
       setExportStatus("Export failed.");
       setTimeout(() => setExportStatus(null), 4000);
@@ -125,13 +161,28 @@ export default function Settings({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const text = await file.text();
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      setImportStatus("Import failed: invalid JSON backup format.");
+      setTimeout(() => setImportStatus(null), 4000);
+      return;
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
 
     if (importMode === "replace") {
-      setPendingReplace(text);
+      try {
+        const parsed = parseBackup(JSON.parse(text));
+        setPendingReplace({ text, stores: parsed.stores });
+        setImportStatus(null);
+      } catch {
+        setPendingReplace(null);
+        setImportStatus("Import failed: invalid JSON backup format.");
+        setTimeout(() => setImportStatus(null), 4000);
+      }
       return;
     }
 
@@ -140,7 +191,7 @@ export default function Settings({
 
   const handleConfirmReplace = async () => {
     if (pendingReplace === null) return;
-    const text = pendingReplace;
+    const text = pendingReplace.text;
     setPendingReplace(null);
     await runImport(text, "replace");
   };
@@ -268,11 +319,12 @@ export default function Settings({
             {pendingReplace !== null && (
               <div className="settings-danger-zone">
                 <p className="settings-status settings-status--danger">
-                  Replace all local data? {existingCount}{" "}
-                  {existingCount === 1 ? "dump" : "dumps"} and{" "}
-                  {existingDailyLogCount}{" "}
-                  {existingDailyLogCount === 1 ? "daily log" : "daily logs"}{" "}
-                  will be replaced.
+                  {formatReplaceSummary(
+                    pendingReplace.stores,
+                    existingCount,
+                    existingDailyLogCount,
+                    existingWeeklyReviewCount
+                  )}
                 </p>
                 <button
                   type="button"
@@ -292,6 +344,12 @@ export default function Settings({
             )}
 
             <div className="settings-danger-zone">
+              {confirmDelete && (
+                <p className="settings-status settings-status--danger">
+                  Are you sure? All Daily Logs, Weekly Reviews, and Quick Dumps
+                  will be permanently deleted.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleClearAll}
@@ -299,9 +357,7 @@ export default function Settings({
                   confirmDelete ? "settings-btn--confirm" : ""
                 }`}
               >
-                {confirmDelete
-                  ? "Are you sure? This deletes everything."
-                  : "Delete all local data"}
+                {confirmDelete ? "Yes, delete all data" : "Delete all local data"}
               </button>
               {confirmDelete && (
                 <button

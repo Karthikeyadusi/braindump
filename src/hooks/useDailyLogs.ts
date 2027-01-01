@@ -6,6 +6,7 @@ import {
   putDailyLog,
 } from "../db/database";
 import { getISOWeekKey, getMonthKey } from "../utils/date";
+import { isQualifyingDailyLog } from "../utils/weekly";
 
 export type DailySaveState = "idle" | "saving" | "saved" | "error";
 
@@ -20,20 +21,12 @@ function createEmptyDailyLog(date: string): DailyLog {
     wins: [],
     losses: [],
     summary: "",
+    takeaway: "",
     status: "open",
     createdAt: now,
     updatedAt: now,
     closedAt: null,
   };
-}
-
-function isBlankDailyLog(log: DailyLog): boolean {
-  return (
-    log.wins.length === 0 &&
-    log.losses.length === 0 &&
-    log.summary.trim() === "" &&
-    log.status === "open"
-  );
 }
 
 export function useDailyLogs(initialDate: string) {
@@ -65,7 +58,7 @@ export function useDailyLogs(initialDate: string) {
   const persistLog = useCallback(
     (log: DailyLog): Promise<void> => {
       const date = log.date;
-      if (!persistedDatesRef.current.has(date) && isBlankDailyLog(log)) {
+      if (!persistedDatesRef.current.has(date) && !isQualifyingDailyLog(log)) {
         return Promise.resolve();
       }
 
@@ -237,14 +230,14 @@ export function useDailyLogs(initialDate: string) {
     [persistLog]
   );
 
-  const updateSummary = useCallback(
-    (text: string) => {
+  const updateDebouncedText = useCallback(
+    (field: "summary" | "takeaway", text: string) => {
       const current = activeLogRef.current;
       if (!current) return;
 
       const updated: DailyLog = {
         ...current,
-        summary: text,
+        [field]: text,
         updatedAt: new Date().toISOString(),
       };
       activeLogRef.current = updated;
@@ -260,6 +253,20 @@ export function useDailyLogs(initialDate: string) {
       }, 400);
     },
     [flushPending]
+  );
+
+  const updateSummary = useCallback(
+    (text: string) => {
+      updateDebouncedText("summary", text);
+    },
+    [updateDebouncedText]
+  );
+
+  const updateTakeaway = useCallback(
+    (text: string) => {
+      updateDebouncedText("takeaway", text);
+    },
+    [updateDebouncedText]
   );
 
   const updateEntries = useCallback(
@@ -377,6 +384,7 @@ export function useDailyLogs(initialDate: string) {
     flushPending,
     reloadAll,
     updateSummary,
+    updateTakeaway,
     addWin,
     deleteWin,
     editWin,

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useDumps } from "../hooks/useDumps";
 import { useDailyLogs } from "../hooks/useDailyLogs";
+import { useWeeklyReviews } from "../hooks/useWeeklyReviews";
 import type { Dump, TaskPreference } from "../types/dump";
 import {
   clearAllData,
@@ -10,10 +11,20 @@ import {
 } from "../db/database";
 import {
   clampCutoffHour,
+  DISMISSED_REVIEW_WEEK_STORAGE_KEY,
+  formatWeekRange,
+  getISOWeekKey,
   getLogicalDateKey,
+  getPreviousISOWeekKey,
   getStoredCutoffHour,
+  getTargetReviewWeekKey,
+  LAST_BACKUP_STORAGE_KEY,
   setStoredCutoffHour,
 } from "../utils/date";
+import {
+  hasPre2027Logs as computeHasPre2027Logs,
+  isQualifyingDailyLog,
+} from "../utils/weekly";
 import BrainDumpInput from "../components/BrainDumpInput";
 import SaveDumpDialog from "../components/SaveDumpDialog";
 import DumpList from "../components/DumpList";
@@ -22,10 +33,30 @@ import DumpEditor from "../components/DumpEditor";
 import DeleteConfirmDialog from "../components/DeleteConfirmDialog";
 import Settings from "../components/Settings";
 import DailyLogView from "../components/DailyLogView";
-import DailyHistoryView from "../components/DailyHistoryView";
+import DailyHistoryView, {
+  type HistoryMode,
+} from "../components/DailyHistoryView";
+import WeeklyReviewView from "../components/WeeklyReviewView";
 
 type ViewMode = "write" | "archive" | "view" | "edit";
 type Tab = "today" | "history" | "dump";
+type WeeklyReturnTab = "today" | "history";
+
+function readStorageValue(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorageValue(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    return;
+  }
+}
 
 export default function Home() {
   const {
@@ -44,6 +75,7 @@ export default function Home() {
   } = useDumps();
 
   const [tab, setTab] = useState<Tab>("today");
+  const [historyMode, setHistoryMode] = useState<HistoryMode>("days");
   const [cutoffHour, setCutoffHour] = useState(() => getStoredCutoffHour());
   const [now, setNow] = useState(() => new Date());
 
@@ -57,6 +89,17 @@ export default function Home() {
     [now, cutoffHour]
   );
   const daily = useDailyLogs(todayKey);
+  const weekly = useWeeklyReviews();
+
+  const [weeklyWeekKey, setWeeklyWeekKey] = useState<string | null>(null);
+  const [weeklyReturnTab, setWeeklyReturnTab] =
+    useState<WeeklyReturnTab>("history");
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(() =>
+    readStorageValue(LAST_BACKUP_STORAGE_KEY)
+  );
+  const [dismissedReviewWeek, setDismissedReviewWeek] = useState<string | null>(
+    () => readStorageValue(DISMISSED_REVIEW_WEEK_STORAGE_KEY)
+  );
 
   const [viewMode, setViewMode] = useState<ViewMode>("write");
   const [activeDumpId, setActiveDumpId] = useState<string | null>(null);
@@ -70,6 +113,52 @@ export default function Home() {
     if (!activeDumpId) return null;
     return dumps.find((d) => d.id === activeDumpId) || null;
   }, [dumps, activeDumpId]);
+
+  const hasPre2027 = useMemo(
+    () => computeHasPre2027Logs(daily.allLogs),
+    [daily.allLogs]
+  );
+  const currentWeekKey = useMemo(() => getISOWeekKey(todayKey), [todayKey]);
+
+  const previousWeekFocus = useMemo(() => {
+    if (!daily.activeLog) return null;
+    const previousWeekKey = getPreviousISOWeekKey(daily.activeLog.weekKey);
+    const review = weekly.allReviews.find(
+      (item) => item.weekKey === previousWeekKey
+    );
+    const focus = review?.nextWeekFocus.trim();
+    return focus ? focus : null;
+  }, [daily.activeLog, weekly.allReviews]);
+
+  const reviewNudge = useMemo(() => {
+    const targetWeekKey = getTargetReviewWeekKey(todayKey);
+    if (targetWeekKey === null) return null;
+    if (dismissedReviewWeek === targetWeekKey) return null;
+    const hasQualifyingLog = daily.allLogs.some(
+      (log) =>
+        log.weekKey === targetWeekKey && isQualifyingDailyLog(log)
+    );
+    if (!hasQualifyingLog) return null;
+    const review = weekly.allReviews.find(
+      (item) => item.weekKey === targetWeekKey
+    );
+    if (review?.status === "closed") return null;
+
+    const range = formatWeekRange(targetWeekKey, hasPre2027);
+    const message = range.isKickoff
+      ? `${range.title} (${range.rangeLabel.replace(
+          /, \d{4}$/,
+          ""
+        )}) is ready to wrap`
+      : `${range.title.split(",")[0]} is ready to wrap`;
+    return { weekKey: targetWeekKey, message };
+  }, [
+    todayKey,
+    dismissedReviewWeek,
+    daily.allLogs,
+    weekly.allReviews,
+    hasPre2027,
+  ]);
 
   const handleDoneWriting = (content: string) => {
     setDraftContent(content);
@@ -119,8 +208,13 @@ export default function Home() {
   };
 
   const handleTabChange = (nextTab: Tab) => {
-    if (nextTab === tab) return;
-    void daily.flushPending().then(() => setTab(nextTab));
+    if (nextTab === tab && weeklyWeekKey === null) return;
+    void Promise.all([daily.flushPending(), weekly.flushPending()]).then(() => {
+      setWeeklyWeekKey(null);
+      if (nextTab !== tab) {
+        setTab(nextTab);
+      }
+    });
   };
 
   const handleSelectHistoryDate = (date: string) => {
@@ -138,15 +232,59 @@ export default function Home() {
     setNow(new Date());
   };
 
-  const handleExport = async (): Promise<string> => {
-    await daily.flushPending();
+  const openWeeklyReview = (weekKey: string, source: WeeklyReturnTab) => {
+    setWeeklyReturnTab(source);
+    if (source === "history") {
+      setTab("history");
+      setHistoryMode("weeks");
+    } else {
+      setTab("today");
+    }
+    setWeeklyWeekKey(weekKey);
+    void daily.flushPending();
+    void weekly.openWeek(weekKey);
+  };
+
+  const handleNavigateWeek = (weekKey: string) => {
+    setWeeklyWeekKey(weekKey);
+    void weekly.openWeek(weekKey);
+  };
+
+  const handleWeeklyBack = async () => {
+    await Promise.all([weekly.flushPending(), daily.flushPending()]);
+    setWeeklyWeekKey(null);
+    if (weeklyReturnTab === "history") {
+      setTab("history");
+      setHistoryMode("weeks");
+    } else {
+      setTab("today");
+    }
+  };
+
+  const dismissReviewNudge = (weekKey: string) => {
+    writeStorageValue(DISMISSED_REVIEW_WEEK_STORAGE_KEY, weekKey);
+    setDismissedReviewWeek(weekKey);
+  };
+
+  const handleExport = async (): Promise<void> => {
+    await Promise.all([daily.flushPending(), weekly.flushPending()]);
     const backup = await exportBackup();
-    return JSON.stringify(backup, null, 2);
+    const json = JSON.stringify(backup, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `braindump-backup-${new Date().toISOString().split("T")[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    const exportedAt = new Date().toISOString();
+    writeStorageValue(LAST_BACKUP_STORAGE_KEY, exportedAt);
+    setLastBackupAt(exportedAt);
   };
 
   const handleImport = async (json: string, mode: ImportMode) => {
     try {
-      await daily.flushPending();
+      await Promise.all([daily.flushPending(), weekly.flushPending()]);
       const parsed = JSON.parse(json);
       await importBackup(parsed, mode);
       if (mode === "replace") {
@@ -155,7 +293,7 @@ export default function Home() {
           setViewMode("archive");
         }
       }
-      await Promise.all([reload(), daily.reloadAll()]);
+      await Promise.all([reload(), daily.reloadAll(), weekly.reloadAll()]);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Failed to import data.";
       setError(message);
@@ -166,11 +304,11 @@ export default function Home() {
 
   const handleClearAll = async () => {
     try {
-      await daily.flushPending();
+      await Promise.all([daily.flushPending(), weekly.flushPending()]);
       await clearAllData();
       setActiveDumpId(null);
       setDumpToDelete(null);
-      await Promise.all([reload(), daily.reloadAll()]);
+      await Promise.all([reload(), daily.reloadAll(), weekly.reloadAll()]);
     } catch (e) {
       setError("Failed to clear data.");
       console.error(e);
@@ -250,6 +388,42 @@ export default function Home() {
 
       {/* Main View Router */}
       <main className="app-main">
+        {weeklyWeekKey !== null ? (
+          <WeeklyReviewView
+            weekKey={weeklyWeekKey}
+            review={
+              weekly.activeWeekKey === weeklyWeekKey
+                ? weekly.activeReview
+                : null
+            }
+            loading={
+              weekly.loading || weekly.activeWeekKey !== weeklyWeekKey
+            }
+            loadError={weekly.loadError}
+            saveState={weekly.saveState}
+            dailyLogs={daily.allLogs}
+            currentWeekKey={currentWeekKey}
+            hasPre2027Logs={hasPre2027}
+            lastBackupAt={lastBackupAt}
+            backLabel={
+              weeklyReturnTab === "history"
+                ? "← History · Weeks"
+                : "← Today"
+            }
+            onBack={() => {
+              void handleWeeklyBack();
+            }}
+            onNavigateWeek={handleNavigateWeek}
+            onUpdateBestThing={weekly.updateBestThing}
+            onUpdateReflection={weekly.updateReflection}
+            onUpdateNextWeekFocus={weekly.updateNextWeekFocus}
+            onCrownWin={weekly.crownWin}
+            onClearCrown={weekly.clearCrown}
+            onToggleClosed={weekly.toggleClosed}
+            onExportBackup={handleExport}
+          />
+        ) : (
+          <>
         {tab === "today" && (
           <DailyLogView
             key={daily.activeDate}
@@ -259,11 +433,16 @@ export default function Home() {
             log={daily.activeLog}
             loading={daily.loading}
             saveState={daily.saveState}
+            reviewNudge={reviewNudge}
+            previousWeekFocus={previousWeekFocus}
+            onReviewWeek={(weekKey) => openWeeklyReview(weekKey, "today")}
+            onDismissReviewNudge={dismissReviewNudge}
             onNavigateDate={(date) => {
               void daily.goToDate(date);
             }}
             onGoToToday={handleGoToToday}
             onUpdateSummary={daily.updateSummary}
+            onUpdateTakeaway={daily.updateTakeaway}
             onAddWin={daily.addWin}
             onDeleteWin={daily.deleteWin}
             onEditWin={daily.editWin}
@@ -277,7 +456,15 @@ export default function Home() {
         {tab === "history" && (
           <DailyHistoryView
             logs={daily.allLogs}
+            weeklyReviews={weekly.allReviews}
+            todayKey={todayKey}
+            hasPre2027Logs={hasPre2027}
+            mode={historyMode}
+            onModeChange={setHistoryMode}
             onSelectDate={handleSelectHistoryDate}
+            onSelectWeek={(weekKey) =>
+              openWeeklyReview(weekKey, "history")
+            }
           />
         )}
 
@@ -415,6 +602,8 @@ export default function Home() {
             )}
           </section>
         )}
+          </>
+        )}
 
         {/* Settings Area */}
         <Settings
@@ -423,6 +612,7 @@ export default function Home() {
           onClearAll={handleClearAll}
           existingCount={dumps.length}
           existingDailyLogCount={daily.allLogs.length}
+          existingWeeklyReviewCount={weekly.allReviews.length}
           cutoffHour={cutoffHour}
           onCutoffHourChange={handleCutoffHourChange}
           isOpen={settingsOpen}

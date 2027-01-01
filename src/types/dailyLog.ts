@@ -14,6 +14,7 @@ export type DailyLog = {
   wins: DailyLogEntry[];
   losses: DailyLogEntry[];
   summary: string;
+  takeaway: string;
   status: DailyLogStatus;
   createdAt: string;
   updatedAt: string;

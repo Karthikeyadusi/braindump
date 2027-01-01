@@ -14,9 +14,14 @@ interface DailyLogViewProps {
   log: DailyLog | null;
   loading: boolean;
   saveState: DailySaveState;
+  reviewNudge: { weekKey: string; message: string } | null;
+  previousWeekFocus: string | null;
+  onReviewWeek: (weekKey: string) => void;
+  onDismissReviewNudge: (weekKey: string) => void;
   onNavigateDate: (date: string) => void;
   onGoToToday: () => void;
   onUpdateSummary: (text: string) => void;
+  onUpdateTakeaway: (text: string) => void;
   onAddWin: (text: string) => void;
   onDeleteWin: (id: string) => void;
   onEditWin: (id: string, text: string) => void;
@@ -174,9 +179,14 @@ export default function DailyLogView({
   log,
   loading,
   saveState,
+  reviewNudge,
+  previousWeekFocus,
+  onReviewWeek,
+  onDismissReviewNudge,
   onNavigateDate,
   onGoToToday,
   onUpdateSummary,
+  onUpdateTakeaway,
   onAddWin,
   onDeleteWin,
   onEditWin,
@@ -208,6 +218,29 @@ export default function DailyLogView({
 
   return (
     <article className="daily-log-view">
+      {activeDate === todayKey && reviewNudge && (
+        <div className="review-nudge" role="status">
+          <p className="review-nudge-text">{reviewNudge.message}</p>
+          <div className="review-nudge-actions">
+            <button
+              type="button"
+              className="review-nudge-btn"
+              onClick={() => onReviewWeek(reviewNudge.weekKey)}
+            >
+              Review week
+            </button>
+            <button
+              type="button"
+              className="review-nudge-dismiss"
+              aria-label="Dismiss weekly review reminder"
+              onClick={() => onDismissReviewNudge(reviewNudge.weekKey)}
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
       <header className="daily-header">
         <div className="daily-date-nav">
           <button
@@ -253,6 +286,12 @@ export default function DailyLogView({
         </div>
       </header>
 
+      {previousWeekFocus && (
+        <p className="continuity-whisper">
+          Focus this week: {previousWeekFocus}
+        </p>
+      )}
+
       <EntrySection
         title="Small Wins"
         entries={log.wins}
@@ -284,6 +323,21 @@ export default function DailyLogView({
           rows={4}
           className="daily-summary-textarea"
           aria-label="Daily summary"
+        />
+      </section>
+
+      <section className="daily-section daily-takeaway-section">
+        <div className="daily-section-header">
+          <h3 className="daily-section-title">One takeaway</h3>
+          <span className="daily-section-optional">Optional</span>
+        </div>
+        <input
+          type="text"
+          value={log.takeaway}
+          onChange={(e) => onUpdateTakeaway(e.target.value)}
+          placeholder="One thing worth remembering from today..."
+          className="daily-takeaway-input"
+          aria-label="One takeaway"
         />
       </section>
 

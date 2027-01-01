@@ -1519,7 +1519,8 @@ body {
 
 .daily-entry-input,
 .daily-entry-edit-input,
-.daily-summary-textarea {
+.daily-summary-textarea,
+.daily-takeaway-input {
   font-family: inherit;
   color: var(--text-main);
   background-color: var(--bg-surface);
@@ -1537,13 +1538,15 @@ body {
 }
 
 .daily-entry-input::placeholder,
-.daily-summary-textarea::placeholder {
+.daily-summary-textarea::placeholder,
+.daily-takeaway-input::placeholder {
   color: var(--text-muted);
 }
 
 .daily-entry-input:focus,
 .daily-entry-edit-input:focus,
-.daily-summary-textarea:focus {
+.daily-summary-textarea:focus,
+.daily-takeaway-input:focus {
   border-color: var(--border-strong);
   box-shadow: 0 0 0 3px rgba(110, 106, 100, 0.08);
 }
@@ -1647,6 +1650,28 @@ body {
   font-size: 0.95rem;
   line-height: 1.7;
   resize: vertical;
+}
+
+.daily-takeaway-section {
+  margin-bottom: 1.25rem;
+}
+
+.daily-takeaway-section .daily-section-header {
+  margin-bottom: 0.45rem;
+}
+
+.daily-section-optional {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.daily-takeaway-input {
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 
 .daily-footer {
@@ -1770,6 +1795,484 @@ body {
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.daily-history-takeaway {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.history-view-toggle-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+.weekly-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background-color: var(--bg-surface-subtle);
+}
+
+.weekly-status-tag--wrapped {
+  color: var(--success);
+  background-color: var(--success-bg);
+  border-color: var(--success);
+}
+
+.weekly-status-tag--draft,
+.weekly-status-tag--ready {
+  color: var(--text-secondary);
+}
+
+.weekly-history-date {
+  font-size: 1.02rem;
+}
+
+.weekly-history-card .daily-history-card-top {
+  align-items: flex-start;
+}
+
+/* ===================================================================
+   Weekly Review
+   =================================================================== */
+
+.review-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.35rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background-color: var(--bg-surface-subtle);
+}
+
+.review-nudge-text {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.review-nudge-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.review-nudge-btn {
+  padding: 0.35rem 0.7rem;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--accent-light);
+  background-color: var(--accent-dark);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.review-nudge-btn:hover {
+  background-color: var(--accent-dark-hover);
+}
+
+.review-nudge-dismiss {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.review-nudge-dismiss:hover {
+  color: var(--text-main);
+  background-color: var(--bg-surface-hover);
+}
+
+.continuity-whisper {
+  margin: -0.25rem 0 1.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.weekly-header {
+  margin-bottom: 1.75rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.weekly-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.weekly-back-btn {
+  padding: 0.28rem 0.65rem;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.weekly-back-btn:hover {
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+
+.weekly-header-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.weekly-title-wrap {
+  margin-bottom: 0.6rem;
+}
+
+.weekly-title {
+  font-family: var(--font-serif);
+  font-size: 1.7rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text-main);
+}
+
+.weekly-range {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.weekly-stats-line {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.weekly-section {
+  margin-bottom: 1.75rem;
+}
+
+.weekly-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+
+.weekly-section-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.weekly-rollup-empty {
+  padding: 0.75rem 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.weekly-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.weekly-day-card {
+  padding: 0.75rem 0.85rem;
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.weekly-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.weekly-day-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.weekly-day-closed {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.weekly-day-wins {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.weekly-win-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.6rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.weekly-win-btn:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-hover);
+}
+
+.weekly-win-btn--crowned {
+  border-color: var(--success);
+  background-color: var(--success-bg);
+}
+
+.weekly-win-text {
+  word-break: break-word;
+}
+
+.weekly-win-badge {
+  flex-shrink: 0;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--success);
+}
+
+.weekly-day-losses {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.4rem;
+}
+
+.weekly-loss-item {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.weekly-day-summary {
+  margin-top: 0.45rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.weekly-day-takeaway {
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.weekly-best-link {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.weekly-link-tag {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.weekly-clear-link {
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.weekly-clear-link:hover {
+  color: var(--text-main);
+}
+
+.weekly-best-input,
+.weekly-textarea,
+.weekly-input {
+  width: 100%;
+  font-family: inherit;
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.weekly-best-input::placeholder,
+.weekly-textarea::placeholder,
+.weekly-input::placeholder {
+  color: var(--text-muted);
+}
+
+.weekly-best-input:focus,
+.weekly-textarea:focus,
+.weekly-input:focus {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px rgba(110, 106, 100, 0.08);
+}
+
+.weekly-best-input {
+  min-height: 72px;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.weekly-field {
+  margin-top: 0.8rem;
+}
+
+.weekly-field-label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.weekly-textarea {
+  min-height: 64px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.weekly-input {
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.weekly-backup-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1rem;
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.weekly-backup-nudge-text {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.weekly-backup-nudge-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.weekly-backup-export-btn {
+  padding: 0.4rem 0.75rem;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.weekly-backup-export-btn:hover:not(:disabled) {
+  background-color: var(--bg-surface-hover);
+}
+
+.weekly-backup-export-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.weekly-backup-dismiss {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.weekly-backup-dismiss:hover {
+  color: var(--text-main);
+  background-color: var(--bg-surface-hover);
 }
 
 /* ===================================================================
