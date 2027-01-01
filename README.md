@@ -14,6 +14,10 @@ Brain Dump is a Progressive Web App for capturing unstructured thoughts and keep
 
 - **Daily Log** — Today / History / Quick Dump tabs, with small wins, small losses, a free-form daily summary, and close/reopen day status
 - **Daily History** — Reverse-chronological list of logged days with counts, summary preview, and closed indicator
+- **History Search** — Instant local search across wins, losses, summaries, takeaways, weekly reviews, and Quick Dumps, with All / Wins / Losses / Summaries / Weeks / Dumps filters
+- **Lookback** — A quiet memory card in History that resurfaces a win or takeaway from 30 days ago, 7 days ago, or an earlier logged day
+- **Month Heatmap** — A compact Monday-first monthly activity view with gentle intensity shading and tap-to-open days
+- **Task → Daily Win** — Completed tasks in a Quick Dump can be logged as today's win with one tap, without deleting or hiding the task
 - **Daily Takeaway** — One optional line worth remembering from the day, shown in Daily History and the weekly rollup
 - **Weekly Review** — A weekend review ritual for the week: day-by-day rollup, tap-to-crown One Best Thing, optional reflection and next-week focus, and close/reopen week status
 - **Weekly History** — Days | Weeks toggle inside History, including weekly stats, best-thing previews, wrapped/draft/in-progress/ready status tags, and kickoff-week handling
@@ -29,7 +33,9 @@ Brain Dump is a Progressive Web App for capturing unstructured thoughts and keep
 - **Task Completion** — Toggle tasks complete/incomplete; completed tasks show strikethrough
 - **Inline Task Management** — Add, edit, reorder, and delete tasks directly in the viewer or editor
 - **Theme** — System / Light / Dark selector, defaulting to System (`prefers-color-scheme`)
-- **PWA / Offline** — Installable, works offline via service worker caching
+- **PWA / Offline** — Installable, works fully offline with self-hosted fonts precached by the service worker
+- **App Shortcuts & Share Target** — Manifest shortcuts for **New Win** and **Quick Dump**; sharing text to the installed app pre-fills a Quick Dump draft without saving it
+- **Storage Meter** — Settings shows a calm local-storage usage bar, percent, and human-readable used/available space when the browser supports storage estimates, refreshed after import or clear
 - **JSON Export** — Download a schema v3 backup containing dumps, daily logs, and weekly reviews
 - **JSON Import** — Restore versioned backups with validation and migration; choose **Merge** (default) or **Replace** (with confirmation)
 - **Scoped Legacy Import** — v1 plain-array backups restore dumps only; v2 envelopes restore dumps and daily logs; v3 restores all three stores
@@ -53,11 +59,21 @@ Tasks are **always attached to the dump that created them**. There is no global 
 
 ### Weekly Review Rhythm
 
-Daily logs still stay lightweight: a day only counts as logged in the weekly rollup when it is closed or has a win, loss, or summary. The weekly review becomes available on **Sunday** (for the current week) and **Monday–Tuesday** (for the previous week), with a dismissible reminder on Today. Open it from the reminder or from **History → Weeks**.
+Daily logs still stay lightweight: a day only counts as logged in the weekly rollup when it is closed or has a win, loss, summary, or takeaway. The weekly review becomes available on **Sunday** (for the current week) and **Monday–Tuesday** (for the previous week), with a dismissible reminder on Today. Open it from the reminder or from **History → Weeks**.
 
 Inside the review, logged days appear chronologically with their wins, losses, and summary snippet. Tap a win to crown it as **One Best Thing of the Week** (or type your own; manual edits clear the linked-win tag). Add optional reflection and next-week focus, then **Close week**. Reopening is always allowed. If no backup exists or the last backup is older than 7 days, closing a week shows a quiet snapshot suggestion that hides after a successful export or dismissal.
 
 The very first week of 2027 is treated as **Kickoff Week** (`2026-W53`, Jan 1–3, 2027) only when there are no earlier Daily Logs before 2027; otherwise it displays as normal Week 53, 2026. Week ranges are ISO weeks (Monday–Sunday) derived from the logical date, so the 4 AM cutoff applies consistently.
+
+### History Insight & Fast Capture
+
+History includes a compact search bar that searches all local records as you type. Whitespace-separated terms are matched case-insensitively with AND semantics, results are newest-first, and tapping a result opens the relevant daily log, weekly review, or Quick Dump. While a query is active, filter pills narrow results to All, Wins, Losses, Summaries, Weeks, or Dumps.
+
+When no search is active, the History → Days view shows a Lookback card when an earlier win or takeaway exists, followed by the month heatmap and the daily list. The heatmap starts on the current month and supports prev/next navigation up to the current month; future days are dimmed and inactive.
+
+In a Quick Dump viewer, completed tasks expose a subtle **+ Win** action. Logging a task appends its trimmed text to today's Small Wins, skips case-insensitive duplicates, refuses to lose concurrent additions, and never deletes or hides the task. Tasks already present in today's wins show **In today's wins**.
+
+Installed-app shortcuts open Today (New Win) with the Small Wins input focused, or Quick Dump with the writing area focused. Sharing text to the app pre-fills the Quick Dump draft without saving; query parameters are consumed once on startup and removed from the URL.
 
 ## Tech Stack
 
@@ -71,7 +87,7 @@ The very first week of 2027 is treated as **Kickoff Week** (`2026-W53`, Jan 1–
 | vite-plugin-pwa | 1.3.0 | Workbox-based PWA generation |
 | oxlint | 1.81.0 | Fast linting (Oxc-based) |
 
-**Fonts**: Inter (UI) + Newsreader (editorial headings) — loaded from Google Fonts and cached by the service worker.
+**Fonts**: Inter (UI) + Newsreader (editorial headings) — self-hosted via local `@fontsource` files, with only the needed weights and Latin subsets imported and precached by the service worker. No external font requests are made.
 
 ## Architecture
 
@@ -79,8 +95,9 @@ The very first week of 2027 is treated as **Kickoff Week** (`2026-W53`, Jan 1–
 ┌─────────────────────────────────────────────────────────────┐
 │                      React UI Layer                         │
 │  Components: DailyLogView, DailyHistoryView, WeeklyReviewView,│
-│  WeeklyHistoryView, BrainDumpInput, SaveDumpDialog,          │
-│  DumpViewer, DumpEditor, DumpList, TaskItem, Settings, etc.  │
+│  WeeklyHistoryView, MonthHeatmap, BrainDumpInput,            │
+│  SaveDumpDialog, DumpViewer, DumpEditor, DumpList, TaskItem, │
+│  Settings, etc.                                              │
 └──────────────────────────┬──────────────────────────────────┘
                            │
                            ▼
@@ -109,10 +126,10 @@ The very first week of 2027 is treated as **Kickoff Week** (`2026-W53`, Jan 1–
 
 ┌─────────────────────────────────────────────────────────────┐
 │                      PWA / Service Worker                   │
-│  - App shell caching (HTML, JS, CSS, assets)                │
-│  - Google Fonts runtime caching (CacheFirst, 1yr TTL)       │
+│  - App shell + local woff2 font precaching                  │
 │  - autoUpdate registration (refresh on new version)         │
 │  - Installable: standalone display, portrait orientation    │
+│  - Shortcuts: New Win, Quick Dump; GET share_target         │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -212,9 +229,9 @@ WeeklyReview (one per ISO week)
 
 - **No backend server** — The application is static files served from a CDN (Vercel) or any static host
 - **No authentication** — No accounts, no login, no user identification
-- **No analytics** — No telemetry, no tracking, no third-party scripts beyond Google Fonts
+- **No analytics** — No telemetry, no tracking, no third-party scripts
 - **No external API calls** — Dump content never leaves your browser
-- **Google Fonts** — Inter and Newsreader are loaded from `fonts.googleapis.com` / `fonts.gstatic.com` and cached by the service worker for offline use. This is the only external network request.
+- **No third-party runtime requests** — Inter and Newsreader are bundled locally, and the app makes no Google Fonts or other external requests at runtime
 
 Your dumps live **exclusively in your browser's IndexedDB** on this device. Clearing browser data for the origin will delete them. Export JSON regularly if the data matters to you.
 
@@ -224,10 +241,12 @@ Your dumps live **exclusively in your browser's IndexedDB** on this device. Clea
 |------------|----------------|
 | **Installability** | Web App Manifest (`manifest.webmanifest`) with `display: standalone`, icons, theme colors |
 | **Service Worker** | Workbox (via `vite-plugin-pWA`), `registerType: "autoUpdate"` |
-| **App Shell Caching** | All static assets (`**/*.{js,css,html,ico,png,svg,woff2}`) precached |
-| **Font Caching** | Runtime `CacheFirst` strategy for Google Fonts, 1-year TTL, max 10 entries |
+| **App Shell Caching** | All static assets (`**/*.{js,css,html,ico,png,svg,woff2}`) precached, including self-hosted font files |
+| **Font Caching** | Local `@fontsource` Latin WOFF2 files are part of the precached app shell — no runtime font requests |
 | **Offline Functionality** | Full read/write works offline; IndexedDB is local |
 | **Update Flow** | New SW installs in background; user prompted to refresh on next visit |
+| **Shortcuts** | **New Win** (`/?action=new-win`) focuses Today's Small Wins input; **Quick Dump** (`/?action=quick-dump`) opens and focuses the dump editor |
+| **Share Target** | GET share target (`title`, `text`, `url`) to `/` pre-fills a Quick Dump draft without saving |
 
 **Important distinction:** The service worker makes the **application code available offline**. IndexedDB stores your **actual dumps locally**. Both are required for true offline-first behavior.
 
@@ -255,7 +274,7 @@ Open the printed local URL (typically `http://localhost:5173`).
 | `npm run build` | Type-check (`tsc -b`) then production build to `dist/` |
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Run oxlint on the codebase |
-| `npm test` | Run date, normalization, backup-parser, and migration tests with Node's built-in test runner |
+| `npm test` | Run date, normalization, backup-parser, Phase 3A helper, and migration tests with Node's built-in test runner |
 
 ## Production Build
 
@@ -265,9 +284,9 @@ npm run build
 
 Outputs optimized, minified assets to `dist/`:
 - `index.html` (SPA entry point)
-- `assets/` — hashed JS/CSS bundles
-- `sw.js` / `registerSW.js` — service worker
-- `manifest.webmanifest` — PWA manifest
+- `assets/` — hashed JS/CSS bundles and self-hosted WOFF2 font files
+- `sw.js` / `registerSW.js` — service worker (precaches app shell and fonts)
+- `manifest.webmanifest` — PWA manifest with shortcuts and share target
 - Static icons and assets
 
 The build is a standard Vite SPA output. Deploy `dist/` to any static host.
@@ -314,18 +333,19 @@ braindump/
 │   │   ├── DumpEditor.tsx          # Full edit view for title/content/tasks
 │   │   ├── DumpList.tsx            # Archive list renderer
 │   │   ├── DumpCard.tsx            # Single dump card in list
-│   │   ├── TaskItem.tsx            # Task row (checkbox, text, badge, delete)
-│   │   ├── DailyLogView.tsx        # Daily wins/losses/summary editor, nudges, continuity
-│   │   ├── DailyHistoryView.tsx    # Days | Weeks history wrapper + daily history
+│   │   ├── TaskItem.tsx            # Task row (checkbox, text, badge, delete, + Win)
+│   │   ├── DailyLogView.tsx        # Daily wins/losses/summary/takeaway editor, nudges, continuity
+│   │   ├── DailyHistoryView.tsx    # Search, Lookback, Days | Weeks history wrapper
+│   │   ├── MonthHeatmap.tsx        # Monthly activity grid with tap-to-open days
 │   │   ├── WeeklyHistoryView.tsx   # Weekly history cards and status tags
 │   │   ├── WeeklyReviewView.tsx    # Weekly rollup, crown, closing lines, wrap UI
-│   │   ├── Settings.tsx            # Theme, cutoff, backups, storage, clear all
+│   │   ├── Settings.tsx            # Theme, cutoff, backups, storage meter, clear all
 │   │   └── DeleteConfirmDialog.tsx # Confirmation modal
 │   ├── db/
 │   │   └── database.ts           # IndexedDB v3, daily/weekly stores, backups, migrations
 │   ├── hooks/
 │   │   ├── useDumps.ts           # Dump data operations + state
-│   │   ├── useDailyLogs.ts       # Daily log state, autosave, date navigation
+│   │   ├── useDailyLogs.ts       # Daily log state, autosave, date nav, task-to-win bridge
 │   │   ├── useWeeklyReviews.ts   # Weekly review state, autosave, week navigation
 │   │   └── useTheme.ts           # System/light/dark theme preference
 │   ├── types/
@@ -334,16 +354,21 @@ braindump/
 │   │   └── weeklyReview.ts       # Weekly review type
 │   ├── utils/
 │   │   ├── date.ts               # Local date keys, cutoff day, ISO week, ranges, backup staleness
-│   │   └── weekly.ts             # Qualifying logs/reviews, weekly stats, pre-2027 check
+│   │   ├── weekly.ts             # Qualifying logs/reviews, weekly stats, pre-2027 check
+│   │   ├── history.ts            # Activity levels, month grid/nav/labels
+│   │   ├── lookback.ts           # Deterministic lookback memory selection
+│   │   ├── search.ts             # Client-side record search + filters
+│   │   └── format.ts             # Human-readable byte formatting
 │   ├── pages/
-│   │   └── Home.tsx              # Tab router + weekly overlay + state orchestration
+│   │   └── Home.tsx              # Tab router + weekly overlay + startup query actions
 │   ├── App.tsx                   # Root component (renders Home)
-│   ├── main.tsx                  # Entry point
+│   ├── main.tsx                  # Entry point + self-hosted font imports
 │   └── index.css                 # Tailwind v4 + design system (CSS variables)
 ├── test/
 │   ├── test-migration.ts         # Dump migration logic tests
-│   └── test-daily.ts             # Date, daily/weekly normalization, backup parser tests
-├── index.html                    # HTML template + font preconnects
+│   ├── test-daily.ts             # Date, daily/weekly normalization, backup parser tests
+│   └── test-insight.ts           # Phase 3A history/lookback/search/format helper tests
+├── index.html                    # HTML template (no external font links)
 ├── vite.config.ts                # Vite + React + Tailwind + PWA config
 ├── vercel.json                   # Vercel SPA routing + SW headers
 ├── tsconfig.json / .json         # TypeScript project references
@@ -380,6 +405,7 @@ braindump/
 - No cloud sync, no automatic backup
 - Replace mode is destructive; export first if unsure
 - Settings also exposes `navigator.storage.persist()` status and a button to request persistent storage when supported
+- Settings displays a local storage usage meter from `navigator.storage.estimate()` when available, refreshed on open and after import or clear, with a graceful unavailable message otherwise
 
 ## Database Migrations
 
@@ -406,16 +432,14 @@ braindump/
 
 Brain Dump is built around one idea: the friction between having a thought and capturing it should be near zero. The writing surface is the primary interface. Naming happens *after* writing. Tasks are an *afterthought* — extracted from the dump if useful, ignored if not.
 
-There are no folders, tags, categories, search, or cross-dump linking. The archive is a simple reverse-chronological list. This is intentional. The goal is not to build a knowledge base; it's to clear your head.
+There are no folders, tags, categories, or cross-dump linking. The archive remains a simple reverse-chronological list, with a quiet History search for finding what you already wrote. This is intentional. The goal is not to build a knowledge base; it's to clear your head.
 
 ## Future Improvements
 
 Reasonable directions that align with the current architecture:
 
-- **Full-text search** — Client-side (e.g., MiniSearch) over dump content and tasks
 - **Richer task views** — Filter by preference, due dates, or completion state within a dump
 - **Additional export formats** — Markdown, plain text, CSV for tasks
-- **Self-hosted fonts** — Bundle Inter/Newsreader to eliminate Google Fonts dependency
 - **Keyboard shortcuts** — Global shortcuts for new dump, archive, search
 - **Dump duplication** — "Save as new" workflow for templating
 

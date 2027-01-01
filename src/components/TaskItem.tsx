@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Task, TaskPreference } from "../types/dump";
 
 interface TaskItemProps {
@@ -6,6 +7,8 @@ interface TaskItemProps {
   onDelete?: (taskId: string) => void;
   onUpdatePreference?: (taskId: string, preference: TaskPreference) => void;
   readOnly?: boolean;
+  loggedWinTexts?: string[];
+  onLogWin?: (text: string) => Promise<boolean>;
 }
 
 const PREF_LABELS: Record<TaskPreference, string> = {
@@ -23,7 +26,34 @@ export default function TaskItem({
   onDelete,
   onUpdatePreference,
   readOnly = false,
+  loggedWinTexts = [],
+  onLogWin,
 }: TaskItemProps) {
+  const [isLoggingWin, setIsLoggingWin] = useState(false);
+  const [confirmedText, setConfirmedText] = useState<string | null>(null);
+  const normalizedTaskText = task.text.trim().toLowerCase();
+  const isInTodaysWins = loggedWinTexts.some(
+    (text) => text.trim().toLowerCase() === normalizedTaskText
+  );
+  const isJustLogged =
+    confirmedText !== null && confirmedText === normalizedTaskText;
+  const showLoggedState = isInTodaysWins || isJustLogged;
+
+  const handleLogWin = async () => {
+    if (!onLogWin || showLoggedState || isLoggingWin) return;
+    setIsLoggingWin(true);
+    try {
+      const added = await onLogWin(task.text);
+      if (added) {
+        setConfirmedText(normalizedTaskText);
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setIsLoggingWin(false);
+    }
+  };
+
   return (
     <div className={`task-item ${task.completed ? "task-item--completed" : ""}`}>
       <label className="task-checkbox-label">
@@ -63,6 +93,27 @@ export default function TaskItem({
           </span>
         )}
       </div>
+
+      {!readOnly && task.completed && onLogWin && (
+        showLoggedState ? (
+          <span
+            className="task-win-logged"
+            role={isJustLogged ? "status" : undefined}
+          >
+            {isJustLogged ? "Logged ✓" : "In today's wins"}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={handleLogWin}
+            className="task-win-btn"
+            disabled={isLoggingWin}
+            aria-label="Log task as today's win"
+          >
+            {isLoggingWin ? "Logging..." : "+ Win"}
+          </button>
+        )
+      )}
 
       {!readOnly && onDelete && (
         <button

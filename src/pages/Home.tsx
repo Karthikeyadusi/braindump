@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useDumps } from "../hooks/useDumps";
 import { useDailyLogs } from "../hooks/useDailyLogs";
 import { useWeeklyReviews } from "../hooks/useWeeklyReviews";
@@ -108,6 +108,50 @@ export default function Home() {
   const [dumpToDelete, setDumpToDelete] = useState<Dump | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
+  const [winsFocusToken, setWinsFocusToken] = useState(0);
+  const [dumpFocusToken, setDumpFocusToken] = useState(0);
+  const startupQueryHandledRef = useRef(false);
+
+  useEffect(() => {
+    if (startupQueryHandledRef.current) return;
+    startupQueryHandledRef.current = true;
+    if (typeof window === "undefined") return;
+
+    window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const action = params.get("action");
+      const sharedParts = ["title", "text", "url"]
+        .map((key) => params.get(key)?.trim() ?? "")
+        .filter((part) => part.length > 0);
+      const isNewWin = action === "new-win";
+      const isQuickDump = action === "quick-dump" || sharedParts.length > 0;
+      if (!isNewWin && !isQuickDump) return;
+
+      if (isNewWin) {
+        setTab("today");
+        setWeeklyWeekKey(null);
+        void daily.goToDate(todayKey);
+        setWinsFocusToken((count) => count + 1);
+      } else {
+        setWeeklyWeekKey(null);
+        setTab("dump");
+        setViewMode("write");
+        setActiveDumpId(null);
+        if (sharedParts.length > 0) {
+          setDraftContent(sharedParts.join("\n\n"));
+        }
+        setDumpFocusToken((count) => count + 1);
+      }
+
+      if (window.location.search.length > 0) {
+        window.history.replaceState(
+          {},
+          "",
+          `${window.location.pathname}${window.location.hash}`
+        );
+      }
+    }, 0);
+  }, [daily, todayKey]);
 
   const activeDump = useMemo(() => {
     if (!activeDumpId) return null;
@@ -119,6 +163,13 @@ export default function Home() {
     [daily.allLogs]
   );
   const currentWeekKey = useMemo(() => getISOWeekKey(todayKey), [todayKey]);
+  const todayWinTexts = useMemo(() => {
+    if (daily.activeDate === todayKey && daily.activeLog) {
+      return daily.activeLog.wins.map((entry) => entry.text);
+    }
+    const todayLog = daily.allLogs.find((log) => log.date === todayKey);
+    return (todayLog?.wins ?? []).map((entry) => entry.text);
+  }, [daily.activeDate, daily.activeLog, daily.allLogs, todayKey]);
 
   const previousWeekFocus = useMemo(() => {
     if (!daily.activeLog) return null;
@@ -219,6 +270,20 @@ export default function Home() {
 
   const handleSelectHistoryDate = (date: string) => {
     void daily.goToDate(date).then(() => setTab("today"));
+  };
+
+  const handleLogTaskWin = (text: string) =>
+    daily.addWinToDate(todayKey, text);
+
+  const handleSelectHistoryDump = (dumpId: string) => {
+    const dump = dumps.find((item) => item.id === dumpId);
+    if (!dump) return;
+    void Promise.all([daily.flushPending(), weekly.flushPending()]).then(() => {
+      setWeeklyWeekKey(null);
+      setTab("dump");
+      setActiveDumpId(dump.id);
+      setViewMode("view");
+    });
   };
 
   const handleGoToToday = () => {
@@ -435,6 +500,8 @@ export default function Home() {
             saveState={daily.saveState}
             reviewNudge={reviewNudge}
             previousWeekFocus={previousWeekFocus}
+            winsFocusToken={winsFocusToken}
+            onWinsFocusHandled={() => setWinsFocusToken(0)}
             onReviewWeek={(weekKey) => openWeeklyReview(weekKey, "today")}
             onDismissReviewNudge={dismissReviewNudge}
             onNavigateDate={(date) => {
@@ -457,6 +524,7 @@ export default function Home() {
           <DailyHistoryView
             logs={daily.allLogs}
             weeklyReviews={weekly.allReviews}
+            dumps={dumps}
             todayKey={todayKey}
             hasPre2027Logs={hasPre2027}
             mode={historyMode}
@@ -465,6 +533,7 @@ export default function Home() {
             onSelectWeek={(weekKey) =>
               openWeeklyReview(weekKey, "history")
             }
+            onSelectDump={handleSelectHistoryDump}
           />
         )}
 
@@ -507,6 +576,7 @@ export default function Home() {
               <section className="writing-view">
                 <BrainDumpInput
                   initialContent={draftContent}
+                  focusToken={dumpFocusToken}
                   onDone={handleDoneWriting}
                 />
 
@@ -587,6 +657,8 @@ export default function Home() {
                 onDeleteTask={(taskId) =>
                   removeTaskFromDump(activeDump.id, taskId)
                 }
+                todayWinTexts={todayWinTexts}
+                onLogWin={handleLogTaskWin}
               />
             )}
 

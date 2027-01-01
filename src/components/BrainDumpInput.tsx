@@ -2,11 +2,13 @@ import { useState, useRef, useEffect } from "react";
 
 interface BrainDumpInputProps {
   initialContent?: string;
+  focusToken?: number;
   onDone: (content: string) => void;
 }
 
 export default function BrainDumpInput({
   initialContent = "",
+  focusToken = 0,
   onDone,
 }: BrainDumpInputProps) {
   const [content, setContent] = useState(initialContent);
@@ -19,7 +21,7 @@ export default function BrainDumpInput({
 
   useEffect(() => {
     textareaRef.current?.focus();
-  }, []);
+  }, [focusToken]);
 
   const handleDone = () => {
     if (!content.trim()) {

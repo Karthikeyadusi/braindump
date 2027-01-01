@@ -12,6 +12,8 @@ interface DumpViewerProps {
   onUpdatePreference: (taskId: string, preference: TaskPreference) => void;
   onAddTask: (taskData: { text: string; preference: TaskPreference }) => void;
   onDeleteTask: (taskId: string) => void;
+  todayWinTexts: string[];
+  onLogWin: (text: string) => Promise<boolean>;
 }
 
 const PREFERENCES: Array<{ value: TaskPreference; label: string }> = [
@@ -30,6 +32,8 @@ export default function DumpViewer({
   onUpdatePreference,
   onAddTask,
   onDeleteTask,
+  todayWinTexts,
+  onLogWin,
 }: DumpViewerProps) {
   const [isAddingTask, setIsAddingTask] = useState(false);
   const [newTaskText, setNewTaskText] = useState("");
@@ -107,6 +111,8 @@ export default function DumpViewer({
                 onToggle={onToggleTask}
                 onUpdatePreference={onUpdatePreference}
                 onDelete={onDeleteTask}
+                loggedWinTexts={todayWinTexts}
+                onLogWin={onLogWin}
               />
             ))}
           </div>

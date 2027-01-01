@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DailyLog, DailyLogEntry } from "../types/dailyLog";
 import type { DailySaveState } from "../hooks/useDailyLogs";
 import {
@@ -16,6 +16,8 @@ interface DailyLogViewProps {
   saveState: DailySaveState;
   reviewNudge: { weekKey: string; message: string } | null;
   previousWeekFocus: string | null;
+  winsFocusToken?: number;
+  onWinsFocusHandled?: () => void;
   onReviewWeek: (weekKey: string) => void;
   onDismissReviewNudge: (weekKey: string) => void;
   onNavigateDate: (date: string) => void;
@@ -39,6 +41,8 @@ interface EntrySectionProps {
   onAdd: (text: string) => void;
   onEdit: (id: string, text: string) => void;
   onDelete: (id: string) => void;
+  focusToken?: number;
+  onFocusHandled?: () => void;
 }
 
 function EntrySection({
@@ -49,11 +53,20 @@ function EntrySection({
   onAdd,
   onEdit,
   onDelete,
+  focusToken = 0,
+  onFocusHandled,
 }: EntrySectionProps) {
   const [input, setInput] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focusToken > 0) {
+      inputRef.current?.focus();
+      onFocusHandled?.();
+    }
+  }, [focusToken, onFocusHandled]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,6 +194,8 @@ export default function DailyLogView({
   saveState,
   reviewNudge,
   previousWeekFocus,
+  winsFocusToken = 0,
+  onWinsFocusHandled,
   onReviewWeek,
   onDismissReviewNudge,
   onNavigateDate,
@@ -300,6 +315,8 @@ export default function DailyLogView({
         onAdd={onAddWin}
         onEdit={onEditWin}
         onDelete={onDeleteWin}
+        focusToken={winsFocusToken}
+        onFocusHandled={onWinsFocusHandled}
       />
 
       <EntrySection

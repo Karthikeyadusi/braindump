@@ -49,6 +49,7 @@ export function useDailyLogs(initialDate: string) {
   const navSeqRef = useRef(0);
   const loadSeqRef = useRef(0);
   const initialLoadRef = useRef(false);
+  const addWinQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const updateAllLogs = useCallback(async () => {
     const logs = await getAllDailyLogs();
@@ -301,6 +302,92 @@ export function useDailyLogs(initialDate: string) {
     [updateEntries]
   );
 
+  const addWinToDate = useCallback(
+    (targetDate: string, text: string): Promise<boolean> => {
+      const trimmed = text.trim();
+      if (!trimmed || !DATE_KEY_PATTERN.test(targetDate)) {
+        return Promise.resolve(false);
+      }
+      const normalized = trimmed.toLowerCase();
+
+      const run = addWinQueueRef.current.then(async () => {
+        try {
+          const isActiveTarget = targetDate === activeDateRef.current;
+          let base: DailyLog | null = null;
+
+          if (isActiveTarget) {
+            base = activeLogRef.current;
+            if (!base) {
+              const stored = await getDailyLog(targetDate);
+              if (stored) persistedDatesRef.current.add(targetDate);
+              base = stored ?? createEmptyDailyLog(targetDate);
+              if (targetDate === activeDateRef.current) {
+                activeLogRef.current = base;
+                setActiveLog(base);
+              }
+            }
+            if (
+              base.wins.some(
+                (entry) => entry.text.trim().toLowerCase() === normalized
+              )
+            ) {
+              return false;
+            }
+            if (pendingTimerRef.current !== null) {
+              window.clearTimeout(pendingTimerRef.current);
+              pendingTimerRef.current = null;
+            }
+            pendingDraftRef.current = null;
+          } else {
+            await flushPending();
+            const stored = await getDailyLog(targetDate);
+            if (stored) persistedDatesRef.current.add(targetDate);
+            base = stored ?? createEmptyDailyLog(targetDate);
+            if (
+              base.wins.some(
+                (entry) => entry.text.trim().toLowerCase() === normalized
+              )
+            ) {
+              return false;
+            }
+          }
+
+          const now = new Date().toISOString();
+          const entry: DailyLogEntry = {
+            id: crypto.randomUUID(),
+            text: trimmed,
+            createdAt: now,
+            updatedAt: now,
+          };
+          const updated: DailyLog = {
+            ...base,
+            wins: [...base.wins, entry],
+            updatedAt: now,
+          };
+
+          if (isActiveTarget && targetDate === activeDateRef.current) {
+            activeLogRef.current = updated;
+            setActiveLog(updated);
+          }
+
+          await persistLog(updated);
+          return true;
+        } catch (error) {
+          console.error(error);
+          setSaveState("error");
+          return false;
+        }
+      });
+
+      addWinQueueRef.current = run.then(
+        () => undefined,
+        () => undefined
+      );
+      return run;
+    },
+    [flushPending, persistLog]
+  );
+
   const deleteWin = useCallback(
     (id: string) => {
       updateEntries("wins", (entries) => entries.filter((entry) => entry.id !== id));
@@ -386,6 +473,7 @@ export function useDailyLogs(initialDate: string) {
     updateSummary,
     updateTakeaway,
     addWin,
+    addWinToDate,
     deleteWin,
     editWin,
     addLoss,

@@ -11,6 +11,8 @@
     "test": "node --experimental-strip-types --test test/*.ts"
   },
   "dependencies": {
+    "@fontsource/inter": "^6.0.2",
+    "@fontsource/newsreader": "^6.0.3",
     "idb": "^8.0.3",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
