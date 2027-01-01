@@ -12,7 +12,8 @@ Brain Dump is a Progressive Web App for capturing unstructured thoughts and keep
 
 ## Features
 
-- **Daily Log** — Today / History / Quick Dump tabs, with small wins, small losses, a free-form daily summary, and close/reopen day status
+- **Navigation** — Floating glass bottom bar with Home (Daily Log), History, and Settings; Quick Dump lives inside Home behind a compact Daily Log | Quick Dump toggle
+- **Daily Log** — Small wins, small losses, a free-form daily summary, and close/reopen day status
 - **Daily History** — Reverse-chronological list of logged days with counts, summary preview, and closed indicator
 - **History Search** — Instant local search across wins, losses, summaries, takeaways, weekly reviews, and Quick Dumps, with All / Wins / Losses / Summaries / Weeks / Dumps filters
 - **Lookback** — A quiet memory card in History that resurfaces a win or takeaway from 30 days ago, 7 days ago, or an earlier logged day
@@ -73,7 +74,7 @@ When no search is active, the History → Days view shows a Lookback card when a
 
 In a Quick Dump viewer, completed tasks expose a subtle **+ Win** action. Logging a task appends its trimmed text to today's Small Wins, skips case-insensitive duplicates, refuses to lose concurrent additions, and never deletes or hides the task. Tasks already present in today's wins show **In today's wins**.
 
-Installed-app shortcuts open Today (New Win) with the Small Wins input focused, or Quick Dump with the writing area focused. Sharing text to the app pre-fills the Quick Dump draft without saving; query parameters are consumed once on startup and removed from the URL.
+Installed-app shortcuts open Home → Daily Log (New Win) with the Small Wins input focused, or Home → Quick Dump with the writing area focused. Sharing text to the app pre-fills the Quick Dump draft without saving; query parameters are consumed once on startup and removed from the URL.
 
 ## Tech Stack
 
@@ -94,10 +95,10 @@ Installed-app shortcuts open Today (New Win) with the Small Wins input focused, 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      React UI Layer                         │
-│  Components: DailyLogView, DailyHistoryView, WeeklyReviewView,│
-│  WeeklyHistoryView, MonthHeatmap, BrainDumpInput,            │
-│  SaveDumpDialog, DumpViewer, DumpEditor, DumpList, TaskItem, │
-│  Settings, etc.                                              │
+│  Components: BottomNav, DailyLogView, DailyHistoryView,      │
+│  WeeklyReviewView, WeeklyHistoryView, MonthHeatmap,          │
+│  BrainDumpInput, SaveDumpDialog, DumpViewer, DumpEditor,     │
+│  DumpList, TaskItem, Settings, etc.                          │
 └──────────────────────────┬──────────────────────────────────┘
                            │
                            ▼
@@ -245,7 +246,7 @@ Your dumps live **exclusively in your browser's IndexedDB** on this device. Clea
 | **Font Caching** | Local `@fontsource` Latin WOFF2 files are part of the precached app shell — no runtime font requests |
 | **Offline Functionality** | Full read/write works offline; IndexedDB is local |
 | **Update Flow** | New SW installs in background; user prompted to refresh on next visit |
-| **Shortcuts** | **New Win** (`/?action=new-win`) focuses Today's Small Wins input; **Quick Dump** (`/?action=quick-dump`) opens and focuses the dump editor |
+| **Shortcuts** | **New Win** (`/?action=new-win`) opens Home → Daily Log and focuses Small Wins; **Quick Dump** (`/?action=quick-dump`) opens Home → Quick Dump and focuses the editor |
 | **Share Target** | GET share target (`title`, `text`, `url`) to `/` pre-fills a Quick Dump draft without saving |
 
 **Important distinction:** The service worker makes the **application code available offline**. IndexedDB stores your **actual dumps locally**. Both are required for true offline-first behavior.
@@ -327,6 +328,7 @@ braindump/
 │   └── favicon.svg
 ├── src/
 │   ├── components/             # React components
+│   │   ├── BottomNav.tsx           # Floating glass Home | History | Settings bar
 │   │   ├── BrainDumpInput.tsx      # Writing surface
 │   │   ├── SaveDumpDialog.tsx      # Title + optional tasks modal
 │   │   ├── DumpViewer.tsx          # Read-only dump view + inline tasks
@@ -347,6 +349,7 @@ braindump/
 │   │   ├── useDumps.ts           # Dump data operations + state
 │   │   ├── useDailyLogs.ts       # Daily log state, autosave, date nav, task-to-win bridge
 │   │   ├── useWeeklyReviews.ts   # Weekly review state, autosave, week navigation
+│   │   ├── useKeyboardOpen.ts    # Mobile on-screen keyboard visibility detection
 │   │   └── useTheme.ts           # System/light/dark theme preference
 │   ├── types/
 │   │   ├── dump.ts               # TypeScript types (Dump, Task, LegacyDump)

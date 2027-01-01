@@ -38,6 +38,10 @@ interface EntrySectionProps {
   entries: DailyLogEntry[];
   placeholder: string;
   accentClass: string;
+  listId: string;
+  expanded: boolean;
+  onToggle: () => void;
+  onExpand: () => void;
   onAdd: (text: string) => void;
   onEdit: (id: string, text: string) => void;
   onDelete: (id: string) => void;
@@ -50,6 +54,10 @@ function EntrySection({
   entries,
   placeholder,
   accentClass,
+  listId,
+  expanded,
+  onToggle,
+  onExpand,
   onAdd,
   onEdit,
   onDelete,
@@ -72,6 +80,7 @@ function EntrySection({
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
+    if (!expanded) onExpand();
     onAdd(trimmed);
     setInput("");
     inputRef.current?.focus();
@@ -99,10 +108,28 @@ function EntrySection({
 
   return (
     <section className={`daily-section ${accentClass}`}>
-      <div className="daily-section-header">
-        <h3 className="daily-section-title">{title}</h3>
+      <button
+        type="button"
+        className="daily-section-toggle"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={onToggle}
+      >
+        <span className="daily-section-title">{title}</span>
         <span className="daily-section-count">{entries.length}</span>
-      </div>
+        <svg
+          className="daily-section-chevron"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
 
       <form className="daily-entry-form" onSubmit={handleSubmit}>
         <input
@@ -123,64 +150,69 @@ function EntrySection({
         </button>
       </form>
 
-      {entries.length > 0 && (
-        <ul className="daily-entries-list">
-          {entries.map((entry) => (
-            <li key={entry.id} className="daily-entry">
-              {editingId === entry.id ? (
-                <form className="daily-entry-edit-form" onSubmit={handleSaveEdit}>
-                  <input
-                    type="text"
-                    value={editingText}
-                    onChange={(e) => setEditingText(e.target.value)}
-                    className="daily-entry-edit-input"
-                    aria-label="Edit entry"
-                    autoFocus
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        cancelEdit();
-                      }
-                    }}
-                  />
-                  <button type="submit" className="daily-entry-action">
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    className="daily-entry-action"
-                    onClick={cancelEdit}
+      <div id={listId} hidden={!expanded}>
+        {expanded && entries.length > 0 && (
+          <ul className="daily-entries-list daily-entries-list--expanded">
+            {entries.map((entry) => (
+              <li key={entry.id} className="daily-entry">
+                {editingId === entry.id ? (
+                  <form
+                    className="daily-entry-edit-form"
+                    onSubmit={handleSaveEdit}
                   >
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <span className="daily-entry-text">{entry.text}</span>
-                  <div className="daily-entry-actions">
+                    <input
+                      type="text"
+                      value={editingText}
+                      onChange={(e) => setEditingText(e.target.value)}
+                      className="daily-entry-edit-input"
+                      aria-label="Edit entry"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          cancelEdit();
+                        }
+                      }}
+                    />
+                    <button type="submit" className="daily-entry-action">
+                      Save
+                    </button>
                     <button
                       type="button"
                       className="daily-entry-action"
-                      onClick={() => startEdit(entry)}
-                      aria-label={`Edit ${entry.text}`}
+                      onClick={cancelEdit}
                     >
-                      Edit
+                      Cancel
                     </button>
-                    <button
-                      type="button"
-                      className="daily-entry-action daily-entry-action--delete"
-                      onClick={() => onDelete(entry.id)}
-                      aria-label={`Delete ${entry.text}`}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                  </form>
+                ) : (
+                  <>
+                    <span className="daily-entry-text">{entry.text}</span>
+                    <div className="daily-entry-actions">
+                      <button
+                        type="button"
+                        className="daily-entry-action"
+                        onClick={() => startEdit(entry)}
+                        aria-label={`Edit ${entry.text}`}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="daily-entry-action daily-entry-action--delete"
+                        onClick={() => onDelete(entry.id)}
+                        aria-label={`Delete ${entry.text}`}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -210,6 +242,16 @@ export default function DailyLogView({
   onEditLoss,
   onToggleClosed,
 }: DailyLogViewProps) {
+  const [winsExpanded, setWinsExpanded] = useState(false);
+  const [lossesExpanded, setLossesExpanded] = useState(false);
+  const [expandedDate, setExpandedDate] = useState(activeDate);
+
+  if (expandedDate !== activeDate) {
+    setExpandedDate(activeDate);
+    setWinsExpanded(false);
+    setLossesExpanded(false);
+  }
+
   if (!log) {
     return (
       <article className="daily-log-view">
@@ -312,6 +354,10 @@ export default function DailyLogView({
         entries={log.wins}
         placeholder="Something that went well..."
         accentClass="daily-section--wins"
+        listId="daily-wins-entries"
+        expanded={winsExpanded}
+        onToggle={() => setWinsExpanded((open) => !open)}
+        onExpand={() => setWinsExpanded(true)}
         onAdd={onAddWin}
         onEdit={onEditWin}
         onDelete={onDeleteWin}
@@ -324,6 +370,10 @@ export default function DailyLogView({
         entries={log.losses}
         placeholder="Something that did not go well..."
         accentClass="daily-section--losses"
+        listId="daily-losses-entries"
+        expanded={lossesExpanded}
+        onToggle={() => setLossesExpanded((open) => !open)}
+        onExpand={() => setLossesExpanded(true)}
         onAdd={onAddLoss}
         onEdit={onEditLoss}
         onDelete={onDeleteLoss}

@@ -16,8 +16,6 @@ interface SettingsProps {
   existingWeeklyReviewCount: number;
   cutoffHour: number;
   onCutoffHourChange: (hour: number) => void;
-  isOpen: boolean;
-  onToggle: () => void;
 }
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
@@ -82,8 +80,6 @@ export default function Settings({
   existingWeeklyReviewCount,
   cutoffHour,
   onCutoffHourChange,
-  isOpen,
-  onToggle,
 }: SettingsProps) {
   const { theme, setTheme } = useTheme();
   const storageEstimateSupported =
@@ -148,7 +144,6 @@ export default function Settings({
   }, [storageEstimateSupported]);
 
   useEffect(() => {
-    if (!isOpen) return;
     const timeoutId = window.setTimeout(() => {
       void refreshStorageEstimate();
     }, 0);
@@ -156,7 +151,7 @@ export default function Settings({
       window.clearTimeout(timeoutId);
       storageEstimateReqRef.current += 1;
     };
-  }, [isOpen, refreshStorageEstimate]);
+  }, [refreshStorageEstimate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -278,21 +273,15 @@ export default function Settings({
     storageUsage > 0 ? Math.min(100, Math.max(clampedUsagePercent, 2)) : 0;
 
   return (
-    <section className="settings-section">
-      <button
-        type="button"
-        onClick={onToggle}
-        className="settings-toggle"
-        aria-expanded={isOpen}
-      >
-        <span className="section-heading">
-          Settings
-          <span className="history-toggle-icon">{isOpen ? "−" : "+"}</span>
-        </span>
-      </button>
+    <section className="settings-view">
+      <header className="settings-header">
+        <h2 className="settings-title">Settings</h2>
+        <p className="settings-subtitle">
+          Preferences, backups, and local storage.
+        </p>
+      </header>
 
-      {isOpen && (
-        <div className="settings-content">
+      <div className="settings-content">
           <div className="settings-group">
             <h3 className="settings-label">Appearance</h3>
 
@@ -522,7 +511,6 @@ export default function Settings({
             )}
           </div>
         </div>
-      )}
     </section>
   );
 }

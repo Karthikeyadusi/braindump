@@ -37,10 +37,15 @@ import DailyHistoryView, {
   type HistoryMode,
 } from "../components/DailyHistoryView";
 import WeeklyReviewView from "../components/WeeklyReviewView";
+import BottomNav, {
+  type PrimaryNavItem,
+} from "../components/BottomNav";
+import { useKeyboardOpen } from "../hooks/useKeyboardOpen";
 
 type ViewMode = "write" | "archive" | "view" | "edit";
-type Tab = "today" | "history" | "dump";
-type WeeklyReturnTab = "today" | "history";
+type PrimaryTab = "home" | "history" | "settings";
+type HomeView = "log" | "quick-dump";
+type WeeklyReturnTab = "home" | "history";
 
 function readStorageValue(key: string): string | null {
   try {
@@ -74,7 +79,8 @@ export default function Home() {
     reload,
   } = useDumps();
 
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useState<PrimaryTab>("home");
+  const [homeView, setHomeView] = useState<HomeView>("log");
   const [historyMode, setHistoryMode] = useState<HistoryMode>("days");
   const [cutoffHour, setCutoffHour] = useState(() => getStoredCutoffHour());
   const [now, setNow] = useState(() => new Date());
@@ -106,11 +112,12 @@ export default function Home() {
   const [draftContent, setDraftContent] = useState("");
   const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [dumpToDelete, setDumpToDelete] = useState<Dump | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
   const [winsFocusToken, setWinsFocusToken] = useState(0);
   const [dumpFocusToken, setDumpFocusToken] = useState(0);
   const startupQueryHandledRef = useRef(false);
+  const navRequestRef = useRef(0);
+  const keyboardOpen = useKeyboardOpen();
 
   useEffect(() => {
     if (startupQueryHandledRef.current) return;
@@ -128,13 +135,15 @@ export default function Home() {
       if (!isNewWin && !isQuickDump) return;
 
       if (isNewWin) {
-        setTab("today");
+        setTab("home");
+        setHomeView("log");
         setWeeklyWeekKey(null);
         void daily.goToDate(todayKey);
         setWinsFocusToken((count) => count + 1);
       } else {
         setWeeklyWeekKey(null);
-        setTab("dump");
+        setTab("home");
+        setHomeView("quick-dump");
         setViewMode("write");
         setActiveDumpId(null);
         if (sharedParts.length > 0) {
@@ -258,18 +267,75 @@ export default function Home() {
     }
   };
 
-  const handleTabChange = (nextTab: Tab) => {
-    if (nextTab === tab && weeklyWeekKey === null) return;
-    void Promise.all([daily.flushPending(), weekly.flushPending()]).then(() => {
-      setWeeklyWeekKey(null);
-      if (nextTab !== tab) {
-        setTab(nextTab);
+  const flushPendingSafely = async (): Promise<void> => {
+    const results = await Promise.allSettled([
+      daily.flushPending(),
+      weekly.flushPending(),
+    ]);
+    const failures = results.filter((result) => result.status === "rejected");
+    if (failures.length > 0) {
+      for (const failure of failures) {
+        console.error(failure.reason);
       }
+      setError(
+        "Could not save all pending changes, but you can keep navigating."
+      );
+    }
+  };
+
+  const handleHomeViewChange = (nextView: HomeView) => {
+    if (tab === "home" && homeView === nextView && weeklyWeekKey === null) {
+      return;
+    }
+    const requestId = ++navRequestRef.current;
+    void flushPendingSafely().then(() => {
+      if (requestId !== navRequestRef.current) return;
+      setWeeklyWeekKey(null);
+      setTab("home");
+      setHomeView(nextView);
+      window.scrollTo({ top: 0 });
+    });
+  };
+
+  const navigatePrimary = (nextTab: PrimaryNavItem) => {
+    const requestId = ++navRequestRef.current;
+    const onCurrentRoot =
+      nextTab === "home"
+        ? tab === "home" &&
+          homeView === "log" &&
+          weeklyWeekKey === null &&
+          daily.activeDate === todayKey
+        : nextTab === "history"
+          ? tab === "history" && weeklyWeekKey === null
+          : tab === "settings" && weeklyWeekKey === null;
+    if (onCurrentRoot) return;
+
+    void flushPendingSafely().then(() => {
+      if (requestId !== navRequestRef.current) return;
+      setWeeklyWeekKey(null);
+      setTab(nextTab);
+      if (nextTab === "home") {
+        setHomeView("log");
+        if (daily.activeDate !== todayKey) {
+          void daily.goToDate(todayKey).catch((error) => console.error(error));
+        }
+      }
+      window.scrollTo({ top: 0 });
     });
   };
 
   const handleSelectHistoryDate = (date: string) => {
-    void daily.goToDate(date).then(() => setTab("today"));
+    const requestId = ++navRequestRef.current;
+    void daily
+      .goToDate(date)
+      .then(() => {
+        if (requestId !== navRequestRef.current) return;
+        setWeeklyWeekKey(null);
+        setTab("home");
+        setHomeView("log");
+        window.scrollTo({ top: 0 });
+      })
+      .catch((error) => console.error(error));
   };
 
   const handleLogTaskWin = (text: string) =>
@@ -278,11 +344,15 @@ export default function Home() {
   const handleSelectHistoryDump = (dumpId: string) => {
     const dump = dumps.find((item) => item.id === dumpId);
     if (!dump) return;
-    void Promise.all([daily.flushPending(), weekly.flushPending()]).then(() => {
+    const requestId = ++navRequestRef.current;
+    void flushPendingSafely().then(() => {
+      if (requestId !== navRequestRef.current) return;
       setWeeklyWeekKey(null);
-      setTab("dump");
+      setTab("home");
+      setHomeView("quick-dump");
       setActiveDumpId(dump.id);
       setViewMode("view");
+      window.scrollTo({ top: 0 });
     });
   };
 
@@ -298,12 +368,14 @@ export default function Home() {
   };
 
   const openWeeklyReview = (weekKey: string, source: WeeklyReturnTab) => {
+    navRequestRef.current += 1;
     setWeeklyReturnTab(source);
     if (source === "history") {
       setTab("history");
       setHistoryMode("weeks");
     } else {
-      setTab("today");
+      setTab("home");
+      setHomeView("log");
     }
     setWeeklyWeekKey(weekKey);
     void daily.flushPending();
@@ -316,14 +388,18 @@ export default function Home() {
   };
 
   const handleWeeklyBack = async () => {
-    await Promise.all([weekly.flushPending(), daily.flushPending()]);
+    const requestId = ++navRequestRef.current;
+    await flushPendingSafely();
+    if (requestId !== navRequestRef.current) return;
     setWeeklyWeekKey(null);
     if (weeklyReturnTab === "history") {
       setTab("history");
       setHistoryMode("weeks");
     } else {
-      setTab("today");
+      setTab("home");
+      setHomeView("log");
     }
+    window.scrollTo({ top: 0 });
   };
 
   const dismissReviewNudge = (weekKey: string) => {
@@ -389,44 +465,28 @@ export default function Home() {
     );
   }
 
+  const activeNavItem: PrimaryNavItem =
+    weeklyWeekKey !== null
+      ? weeklyReturnTab === "history"
+        ? "history"
+        : "home"
+      : tab;
+
   return (
+    <>
     <div className="app-container">
-      {/* Top Header & Navigation */}
+      {/* Top Header */}
       <header className="app-header">
         <div className="app-header-top">
           <div
             className="brand-area"
-            onClick={() => handleTabChange("today")}
+            onClick={() => navigatePrimary("home")}
             role="button"
             tabIndex={0}
           >
             <h1 className="app-title">brain dump</h1>
             <p className="app-subtitle">clear your head.</p>
           </div>
-
-          <nav className="minimal-nav" aria-label="Main Navigation">
-            <button
-              type="button"
-              onClick={() => handleTabChange("today")}
-              className={`nav-btn ${tab === "today" ? "nav-btn--active" : ""}`}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTabChange("history")}
-              className={`nav-btn ${tab === "history" ? "nav-btn--active" : ""}`}
-            >
-              History
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTabChange("dump")}
-              className={`nav-btn ${tab === "dump" ? "nav-btn--active" : ""}`}
-            >
-              Quick Dump
-            </button>
-          </nav>
         </div>
       </header>
 
@@ -489,7 +549,40 @@ export default function Home() {
           />
         ) : (
           <>
-        {tab === "today" && (
+        {tab === "home" && (
+          <div className="home-subnav">
+            <div
+              className="home-view-toggle"
+              role="group"
+              aria-label="Home view"
+            >
+              <button
+                type="button"
+                onClick={() => handleHomeViewChange("log")}
+                className={`home-view-btn ${
+                  homeView === "log" ? "home-view-btn--active" : ""
+                }`}
+                aria-pressed={homeView === "log"}
+              >
+                Daily Log
+              </button>
+              <button
+                type="button"
+                onClick={() => handleHomeViewChange("quick-dump")}
+                className={`home-view-btn ${
+                  homeView === "quick-dump"
+                    ? "home-view-btn--active"
+                    : ""
+                }`}
+                aria-pressed={homeView === "quick-dump"}
+              >
+                Quick Dump
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === "home" && homeView === "log" && (
           <DailyLogView
             key={daily.activeDate}
             activeDate={daily.activeDate}
@@ -502,7 +595,7 @@ export default function Home() {
             previousWeekFocus={previousWeekFocus}
             winsFocusToken={winsFocusToken}
             onWinsFocusHandled={() => setWinsFocusToken(0)}
-            onReviewWeek={(weekKey) => openWeeklyReview(weekKey, "today")}
+            onReviewWeek={(weekKey) => openWeeklyReview(weekKey, "home")}
             onDismissReviewNudge={dismissReviewNudge}
             onNavigateDate={(date) => {
               void daily.goToDate(date);
@@ -537,7 +630,7 @@ export default function Home() {
           />
         )}
 
-        {tab === "dump" && (
+        {tab === "home" && homeView === "quick-dump" && (
           <section className="quick-dump-view">
             <div className="quick-dump-nav">
               <div className="minimal-nav" aria-label="Brain dump navigation">
@@ -674,22 +767,21 @@ export default function Home() {
             )}
           </section>
         )}
+
+        {tab === "settings" && (
+          <Settings
+            onExport={handleExport}
+            onImport={handleImport}
+            onClearAll={handleClearAll}
+            existingCount={dumps.length}
+            existingDailyLogCount={daily.allLogs.length}
+            existingWeeklyReviewCount={weekly.allReviews.length}
+            cutoffHour={cutoffHour}
+            onCutoffHourChange={handleCutoffHourChange}
+          />
+        )}
           </>
         )}
-
-        {/* Settings Area */}
-        <Settings
-          onExport={handleExport}
-          onImport={handleImport}
-          onClearAll={handleClearAll}
-          existingCount={dumps.length}
-          existingDailyLogCount={daily.allLogs.length}
-          existingWeeklyReviewCount={weekly.allReviews.length}
-          cutoffHour={cutoffHour}
-          onCutoffHourChange={handleCutoffHourChange}
-          isOpen={settingsOpen}
-          onToggle={() => setSettingsOpen((prev) => !prev)}
-        />
       </main>
 
       {/* Save / Name Dump Dialog Modal */}
@@ -714,5 +806,10 @@ export default function Home() {
         <p>A blank page that remembers everything. Stored offline on this device.</p>
       </footer>
     </div>
+
+    {!keyboardOpen && (
+      <BottomNav activeItem={activeNavItem} onNavigate={navigatePrimary} />
+    )}
+    </>
   );
 }
