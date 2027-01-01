@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ===================================================================
    Brain Dump — Design System
@@ -6,6 +7,13 @@
    =================================================================== */
 
 :root {
+  --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
   /* Light Theme */
   --bg-page: #faf9f6;
   --bg-surface: #ffffff;
@@ -49,55 +57,53 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.05);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.08);
-
-  --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-page: #121110;
-    --bg-surface: #1a1918;
-    --bg-surface-subtle: #242220;
-    --bg-surface-hover: #2e2b28;
-    --border-subtle: #2c2926;
-    --border-strong: #3f3b36;
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-    --text-main: #f4f3ef;
-    --text-secondary: #aba69e;
-    --text-muted: #736e67;
+  /* Dark Theme */
+  --bg-page: #121110;
+  --bg-surface: #1a1918;
+  --bg-surface-subtle: #242220;
+  --bg-surface-hover: #2e2b28;
+  --border-subtle: #2c2926;
+  --border-strong: #3f3b36;
 
-    --accent-dark: #f4f3ef;
-    --accent-dark-hover: #e4e2dc;
-    --accent-light: #1a1918;
+  --text-main: #f4f3ef;
+  --text-secondary: #aba69e;
+  --text-muted: #736e67;
 
-    --danger: #f97316;
-    --danger-bg: #2b1810;
-    --danger-hover: #ea580c;
+  --accent-dark: #f4f3ef;
+  --accent-dark-hover: #e4e2dc;
+  --accent-light: #1a1918;
 
-    --success: #4ade80;
-    --success-bg: #142a1a;
+  --danger: #f97316;
+  --danger-bg: #2b1810;
+  --danger-hover: #ea580c;
 
-    --pref-next-bg: #3c2f08;
-    --pref-next-text: #fef08a;
-    --pref-next-border: #5e480e;
+  --success: #4ade80;
+  --success-bg: #142a1a;
 
-    --pref-soon-bg: #0c2d48;
-    --pref-soon-text: #bae6fd;
-    --pref-soon-border: #14456f;
+  --pref-next-bg: #3c2f08;
+  --pref-next-text: #fef08a;
+  --pref-next-border: #5e480e;
 
-    --pref-later-bg: #28194d;
-    --pref-later-text: #ddd6fe;
-    --pref-later-border: #3d2a6e;
+  --pref-soon-bg: #0c2d48;
+  --pref-soon-text: #bae6fd;
+  --pref-soon-border: #14456f;
 
-    --pref-someday-bg: #242220;
-    --pref-someday-text: #d1d5db;
-    --pref-someday-border: #383532;
+  --pref-later-bg: #28194d;
+  --pref-later-text: #ddd6fe;
+  --pref-later-border: #3d2a6e;
 
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
-    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.4);
-  }
+  --pref-someday-bg: #242220;
+  --pref-someday-text: #d1d5db;
+  --pref-someday-border: #383532;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
 /* ===================================================================
@@ -160,6 +166,7 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .brand-area {
@@ -737,6 +744,11 @@ body {
   white-space: nowrap;
 }
 
+.task-pref-select {
+  cursor: pointer;
+  font-family: inherit;
+}
+
 .task-badge--next {
   background-color: var(--pref-next-bg);
   color: var(--pref-next-text);
@@ -844,6 +856,12 @@ body {
 
 .pref-btn:hover {
   border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.pref-btn--active {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-subtle);
   color: var(--text-main);
 }
 
@@ -1209,6 +1227,19 @@ body {
   gap: 0.75rem;
 }
 
+.settings-group + .settings-group {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .settings-label {
   font-size: 0.7rem;
   font-weight: 600;
@@ -1277,6 +1308,468 @@ body {
   font-size: 0.8125rem;
   color: var(--success);
   font-weight: 500;
+}
+
+.settings-status--danger {
+  color: var(--danger);
+}
+
+.settings-status--muted {
+  color: var(--text-secondary);
+}
+
+.settings-note {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.settings-select {
+  padding: 0.4rem 0.6rem;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+}
+
+.settings-select:focus {
+  border-color: var(--border-strong);
+}
+
+/* ===================================================================
+   Daily Log
+   =================================================================== */
+
+.quick-dump-view {
+  margin-bottom: 2.5rem;
+}
+
+.quick-dump-nav {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1.25rem;
+}
+
+.daily-log-view {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 2rem 1.75rem;
+  margin-bottom: 2.5rem;
+}
+
+@media (max-width: 640px) {
+  .daily-log-view {
+    padding: 1.5rem 1.25rem;
+  }
+}
+
+.daily-header {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.daily-date-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.daily-date-title-wrap {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.daily-date-title {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--text-main);
+}
+
+.daily-late-caption {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.daily-nav-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-nav-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+  background-color: var(--bg-surface-hover);
+}
+
+.daily-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.daily-header-sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.daily-status-pill {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.daily-status-pill--closed {
+  background-color: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.daily-today-btn {
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-today-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.daily-section {
+  margin-bottom: 1.5rem;
+}
+
+.daily-section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.daily-section-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.daily-section-count {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.05rem 0.4rem;
+  border-radius: 10px;
+  background-color: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+}
+
+.daily-section--wins .daily-section-count {
+  background-color: var(--success-bg);
+  color: var(--success);
+}
+
+.daily-section--losses .daily-section-title {
+  color: var(--text-secondary);
+}
+
+.daily-entry-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.daily-entry-input,
+.daily-entry-edit-input,
+.daily-summary-textarea {
+  font-family: inherit;
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.daily-entry-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.daily-entry-input::placeholder,
+.daily-summary-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.daily-entry-input:focus,
+.daily-entry-edit-input:focus,
+.daily-summary-textarea:focus {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 3px rgba(110, 106, 100, 0.08);
+}
+
+.daily-entry-add-btn {
+  padding: 0.55rem 0.9rem;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--accent-light);
+  background-color: var(--accent-dark);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-entry-add-btn:hover:not(:disabled) {
+  background-color: var(--accent-dark-hover);
+}
+
+.daily-entry-add-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.daily-entries-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.daily-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.65rem;
+  background-color: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+
+.daily-entry-text {
+  flex: 1;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.daily-entry-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.daily-entry-action {
+  font-family: inherit;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  padding: 0.15rem 0.3rem;
+  cursor: pointer;
+}
+
+.daily-entry-action:hover {
+  color: var(--text-main);
+  background-color: var(--bg-surface);
+}
+
+.daily-entry-action--delete:hover {
+  color: var(--danger);
+}
+
+.daily-entry-edit-form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.daily-entry-edit-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.875rem;
+}
+
+.daily-summary-section {
+  margin-bottom: 1.75rem;
+}
+
+.daily-summary-textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 0.75rem 0.9rem;
+  font-size: 0.95rem;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.daily-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.daily-footer-status {
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.daily-close-btn {
+  padding: 0.5rem 1rem;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-close-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.daily-close-btn--closed {
+  color: var(--success);
+  background-color: var(--success-bg);
+  border-color: var(--success);
+}
+
+/* ===================================================================
+   Daily History
+   =================================================================== */
+
+.daily-history-view {
+  margin-bottom: 2.5rem;
+}
+
+.daily-history-header {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-bottom: 1.25rem;
+}
+
+.daily-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.daily-history-card {
+  padding: 1rem 1.125rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.daily-history-card:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-hover);
+  transform: translateY(-1px);
+}
+
+.daily-history-card:focus-visible {
+  outline: 2px solid var(--text-main);
+  outline-offset: 2px;
+}
+
+.daily-history-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.daily-history-date {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-main);
+}
+
+.daily-history-closed {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--success);
+  background-color: var(--success-bg);
+  border-radius: 999px;
+  padding: 0.12rem 0.5rem;
+  white-space: nowrap;
+}
+
+.daily-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.daily-history-preview {
+  margin-top: 0.4rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 /* ===================================================================

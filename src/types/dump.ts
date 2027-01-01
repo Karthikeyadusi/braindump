@@ -1,5 +1,12 @@
 export type TaskPreference = "next" | "soon" | "later" | "someday";
 
+export const PREFERENCE_ORDER: Record<TaskPreference, number> = {
+  next: 0,
+  soon: 1,
+  later: 2,
+  someday: 3,
+};
+
 export type Task = {
   id: string;
   text: string;
@@ -8,6 +15,14 @@ export type Task = {
   createdAt: number;
   updatedAt: number;
 };
+
+export function sortTasks(tasks: Task[]): Task[] {
+  return [...tasks].sort(
+    (a, b) =>
+      Number(a.completed) - Number(b.completed) ||
+      PREFERENCE_ORDER[a.preference] - PREFERENCE_ORDER[b.preference]
+  );
+}
 
 export type Dump = {
   id: string;

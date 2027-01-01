@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Dump, Task, TaskPreference } from "../types/dump";
+import { sortTasks, type Dump, type Task, type TaskPreference } from "../types/dump";
 import { generateId } from "../hooks/useDumps";
 
 interface DumpEditorProps {
@@ -23,6 +23,7 @@ export default function DumpEditor({
   const [title, setTitle] = useState(dump.title);
   const [content, setContent] = useState(dump.content);
   const [tasks, setTasks] = useState<Task[]>(dump.tasks);
+  const sortedTasks = sortTasks(tasks);
 
   const handleAddTask = () => {
     const now = Date.now();
@@ -131,7 +132,7 @@ export default function DumpEditor({
           <p className="no-tasks-hint">No tasks attached to this dump.</p>
         ) : (
           <div className="task-drafts-list">
-            {tasks.map((task) => (
+            {sortedTasks.map((task) => (
               <div key={task.id} className="task-draft-card">
                 <div className="task-draft-top">
                   <label className="task-checkbox-label">

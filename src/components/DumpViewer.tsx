@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Dump, TaskPreference } from "../types/dump";
+import { sortTasks, type Dump, type TaskPreference } from "../types/dump";
 import { formatFullDumpDate } from "../utils/date";
 import TaskItem from "./TaskItem";
 
@@ -9,6 +9,7 @@ interface DumpViewerProps {
   onEdit: () => void;
   onDeleteRequest: () => void;
   onToggleTask: (taskId: string) => void;
+  onUpdatePreference: (taskId: string, preference: TaskPreference) => void;
   onAddTask: (taskData: { text: string; preference: TaskPreference }) => void;
   onDeleteTask: (taskId: string) => void;
 }
@@ -26,6 +27,7 @@ export default function DumpViewer({
   onEdit,
   onDeleteRequest,
   onToggleTask,
+  onUpdatePreference,
   onAddTask,
   onDeleteTask,
 }: DumpViewerProps) {
@@ -34,6 +36,7 @@ export default function DumpViewer({
   const [newTaskPref, setNewTaskPref] = useState<TaskPreference>("next");
 
   const { date, time } = formatFullDumpDate(dump.createdAt);
+  const sortedTasks = sortTasks(dump.tasks);
 
   const handleSaveInlineTask = () => {
     if (!newTaskText.trim()) {
@@ -97,11 +100,12 @@ export default function DumpViewer({
           <p className="no-tasks-hint">No tasks attached to this dump.</p>
         ) : (
           <div className="viewer-tasks-list">
-            {dump.tasks.map((task) => (
+            {sortedTasks.map((task) => (
               <TaskItem
                 key={task.id}
                 task={task}
                 onToggle={onToggleTask}
+                onUpdatePreference={onUpdatePreference}
                 onDelete={onDeleteTask}
               />
             ))}

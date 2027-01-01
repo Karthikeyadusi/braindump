@@ -7,6 +7,7 @@ import {
   deleteDump as dbDeleteDump,
   clearAllDumps as dbClearAllDumps,
   importDumps as dbImportDumps,
+  type ImportMode,
 } from "../db/database";
 
 export function generateId(): string {
@@ -142,6 +143,33 @@ export function useDumps() {
     [dumps, saveUpdatedDump]
   );
 
+  const updateTaskPreference = useCallback(
+    async (
+      dumpId: string,
+      taskId: string,
+      preference: TaskPreference
+    ): Promise<void> => {
+      const dump = dumps.find((d) => d.id === dumpId);
+      if (!dump) return;
+
+      const now = Date.now();
+      const updatedTasks = dump.tasks.map((task) =>
+        task.id === taskId
+          ? { ...task, preference, updatedAt: now }
+          : task
+      );
+
+      const updatedDump: Dump = {
+        ...dump,
+        tasks: updatedTasks,
+        updatedAt: now,
+      };
+
+      await saveUpdatedDump(updatedDump);
+    },
+    [dumps, saveUpdatedDump]
+  );
+
   const addTaskToDump = useCallback(
     async (
       dumpId: string,
@@ -206,13 +234,13 @@ export function useDumps() {
   }, [dumps]);
 
   const importData = useCallback(
-    async (json: string): Promise<void> => {
+    async (json: string, mode: ImportMode = "merge"): Promise<void> => {
       try {
         const parsed = JSON.parse(json);
         if (!Array.isArray(parsed)) {
           throw new Error("Invalid format: JSON backup must be an array of dumps.");
         }
-        await dbImportDumps(parsed);
+        await dbImportDumps(parsed, mode);
         await loadDumps();
       } catch (e) {
         const message =
@@ -234,6 +262,7 @@ export function useDumps() {
     saveUpdatedDump,
     removeDump,
     toggleTaskCompletion,
+    updateTaskPreference,
     addTaskToDump,
     removeTaskFromDump,
     clearAll,

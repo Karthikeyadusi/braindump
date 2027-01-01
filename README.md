@@ -8,10 +8,13 @@ Write freely. Name the thought. Keep it. Revisit it.
 
 ## Overview
 
-Brain Dump is a Progressive Web App for capturing unstructured thoughts. You write, you name it, you save it — and it stays on your device. Tasks are optional and attached to individual dumps, not a separate system. There is no backend, no account, no sync, and no analytics. Your data never leaves your browser.
+Brain Dump is a Progressive Web App for capturing unstructured thoughts and keeping a lightweight daily log. You write, you name it, you save it — and it stays on your device. Tasks are optional and attached to individual dumps, not a separate system. There is no backend, no account, no sync, and no analytics. Your data never leaves your browser.
 
 ## Features
 
+- **Daily Log** — Today / History / Quick Dump tabs, with small wins, small losses, a free-form daily summary, and close/reopen day status
+- **Daily History** — Reverse-chronological list of logged days with counts, summary preview, and closed indicator
+- **Day Cutoff** — Configurable logical day start (0–6 AM, default 4 AM) for late-night logging
 - **Write & Save** — Free-form writing surface with auto-focus and keyboard shortcuts (⌘/Ctrl + Enter)
 - **Name Your Dumps** — Auto-generated default titles (e.g. "September 24 — Brain Dump") or custom names
 - **Browse Archive** — Chronological list of all saved dumps with timestamps and task counts
@@ -21,10 +24,12 @@ Brain Dump is a Progressive Web App for capturing unstructured thoughts. You wri
 - **Optional Tasks** — Attach tasks to any dump with four preference levels: **Next**, **Soon**, **Later**, **Someday**
 - **Task Completion** — Toggle tasks complete/incomplete; completed tasks show strikethrough
 - **Inline Task Management** — Add, edit, reorder, and delete tasks directly in the viewer or editor
-- **Dark/Light Theme** — Automatic via `prefers-color-scheme` with carefully designed color systems
+- **Theme** — System / Light / Dark selector, defaulting to System (`prefers-color-scheme`)
 - **PWA / Offline** — Installable, works offline via service worker caching
-- **JSON Export** — Download a complete backup with timestamped filename
-- **JSON Import** — Restore from backup with validation and migration
+- **JSON Export** — Download a schema v2 backup containing both dumps and daily logs
+- **JSON Import** — Restore versioned backups with validation and migration; choose **Merge** (default) or **Replace** (with confirmation)
+- **Legacy Backup Import** — Plain-array v1 dump backups remain importable and do not disturb existing daily logs
+- **Persistent Storage** — Request durable browser storage from Settings and see current status
 - **Clear All Data** — Two-step confirmation for complete local wipe
 - **Legacy Migration** — Automatically upgrades older stored formats on load
 
@@ -60,21 +65,24 @@ Tasks are **always attached to the dump that created them**. There is no global 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      React UI Layer                         │
-│  Components: BrainDumpInput, SaveDumpDialog, DumpViewer,    │
-│  DumpEditor, DumpList, DumpCard, TaskItem, Settings, etc.  │
+│  Components: DailyLogView, DailyHistoryView, BrainDumpInput,│
+│  SaveDumpDialog, DumpViewer, DumpEditor, DumpList, TaskItem,│
+│  Settings, etc.                                             │
 └──────────────────────────┬──────────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                    Application State (Hooks)                │
-│  useDumps: load, save, update, delete, toggle, import/export│
+│  useDumps: dumps, tasks, archive operations                 │
+│  useDailyLogs: daily log, debounce/flush, date navigation   │
 └──────────────────────────┬──────────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                      IndexedDB (idb)                        │
-│  Database: braindump-db (v1)                                │
-│  Store: dumps (keyPath: id, index: createdAt)              │
+│  Database: braindump-db (v2)                                │
+│  Stores: dumps (keyPath: id)                                │
+│          dailyLogs (keyPath: date; month/week/updated idx)  │
 └──────────────────────────┬──────────────────────────────────┘
                            │
                            ▼
@@ -94,9 +102,9 @@ Tasks are **always attached to the dump that created them**. There is no global 
 
 **Key architectural decisions:**
 - **No backend** — All persistence is client-side IndexedDB
-- **No global state library** — React `useState` + `useCallback` in a single custom hook
-- **Migration on read** — Legacy records (missing title, old `status` field, malformed tasks) are normalized lazily when loaded and written back
-- **Optimistic UI** — State updates immediately; DB write follows
+- **No global state library** — React `useState` + `useCallback` inside two focused hooks (`useDumps`, `useDailyLogs`)
+- **Migration on read** — Legacy dump records and imported daily logs are normalized lazily when loaded or restored
+- **Optimistic UI** — State updates immediately; daily-log writes are serialized and debounced summary saves are flushed before navigation/export
 
 ## Data Model
 
@@ -120,15 +128,40 @@ type Dump = {
   createdAt: number;   // Unix ms
   updatedAt: number;   // Unix ms
 };
+
+type DailyLogEntry = {
+  id: string;
+  text: string;
+  createdAt: string;   // ISO string
+  updatedAt: string;   // ISO string
+};
+
+type DailyLog = {
+  date: string;        // YYYY-MM-DD logical day
+  monthKey: string;    // YYYY-MM
+  weekKey: string;     // YYYY-Www (ISO week)
+  wins: DailyLogEntry[];
+  losses: DailyLogEntry[];
+  summary: string;
+  status: "open" | "closed";
+  createdAt: string;   // ISO string
+  updatedAt: string;   // ISO string
+  closedAt: string | null;
+};
 ```
 
-**Relationship:**
+**Relationships:**
 ```
 Dump
  ├── title
  ├── content
  ├── createdAt / updatedAt
  └── tasks[] → [ Task, Task, ... ]
+
+DailyLog (one per logical day)
+ ├── wins[]   → [ DailyLogEntry, ... ]
+ ├── losses[] → [ DailyLogEntry, ... ]
+ └── summary, status, closedAt
 ```
 
 **Legacy compatibility** — The `LegacyDump` type (in `src/types/dump.ts`) documents the previous schema. On every load, `migrateRecord()` in `src/db/database.ts`:
@@ -184,6 +217,7 @@ Open the printed local URL (typically `http://localhost:5173`).
 | `npm run build` | Type-check (`tsc -b`) then production build to `dist/` |
 | `npm run preview` | Preview the production build locally |
 | `npm run lint` | Run oxlint on the codebase |
+| `npm test` | Run the migration tests with Node's built-in test runner |
 
 ## Production Build
 
@@ -243,23 +277,29 @@ braindump/
 │   │   ├── DumpList.tsx            # Archive list renderer
 │   │   ├── DumpCard.tsx            # Single dump card in list
 │   │   ├── TaskItem.tsx            # Task row (checkbox, text, badge, delete)
-│   │   ├── Settings.tsx            # Export/Import/Clear all
+│   │   ├── DailyLogView.tsx        # Daily wins/losses/summary editor
+│   │   ├── DailyHistoryView.tsx    # Reverse-chronological daily history
+│   │   ├── Settings.tsx            # Theme, cutoff, backups, storage, clear all
 │   │   └── DeleteConfirmDialog.tsx # Confirmation modal
 │   ├── db/
-│   │   └── database.ts           # IndexedDB wrapper + migration logic
+│   │   └── database.ts           # IndexedDB v2, daily logs, backups, migrations
 │   ├── hooks/
-│   │   └── useDumps.ts           # All data operations + state
+│   │   ├── useDumps.ts           # Dump data operations + state
+│   │   ├── useDailyLogs.ts       # Daily log state, autosave, date navigation
+│   │   └── useTheme.ts           # System/light/dark theme preference
 │   ├── types/
-│   │   └── dump.ts               # TypeScript types (Dump, Task, LegacyDump)
+│   │   ├── dump.ts               # TypeScript types (Dump, Task, LegacyDump)
+│   │   └── dailyLog.ts           # Daily log and entry types
 │   ├── utils/
-│   │   └── date.ts               # Timestamp formatting helpers
+│   │   └── date.ts               # Local date keys, cutoff day, ISO week, timestamps
 │   ├── pages/
-│   │   └── Home.tsx              # Main view router + state orchestration
+│   │   └── Home.tsx              # Tab router + state orchestration
 │   ├── App.tsx                   # Root component (renders Home)
 │   ├── main.tsx                  # Entry point
 │   └── index.css                 # Tailwind v4 + design system (CSS variables)
 ├── test/
-│   └── test-migration.ts         # Migration logic unit tests
+│   ├── test-migration.ts         # Dump migration logic tests
+│   └── test-daily.ts             # Date helpers + daily-log normalization tests
 ├── index.html                    # HTML template + font preconnects
 ├── vite.config.ts                # Vite + React + Tailwind + PWA config
 ├── vercel.json                   # Vercel SPA routing + SW headers
@@ -273,35 +313,39 @@ braindump/
 
 ### Export
 - **Settings → Export all data as JSON**
-- Downloads `braindump-backup-YYYY-MM-DD.json`
-- Contains full array of `Dump` objects (including tasks, timestamps, preferences)
+- Flushes pending daily-log edits, then downloads `braindump-backup-YYYY-MM-DD.json`
+- Schema v2 envelope: `{ app: "braindump", schemaVersion: 2, exportedAt, dumps, dailyLogs }`
 - Human-readable (pretty-printed with 2-space indentation)
 
 ### Import
-- **Settings → Import JSON backup** → select `.json` file
-- Validates: must be a JSON array
-- Runs each record through `migrateRecord()` (same as normal load)
-- Replaces all local data with imported data
-- Shows toast confirmation on success
+- **Settings → Import JSON backup** → choose **Merge** or **Replace** mode, then select a `.json` file
+- Validates and migrates all records before opening the IndexedDB write transaction, so invalid backups leave local data untouched
+- Legacy plain-array dump backups are still accepted; they restore dumps only and leave existing daily logs intact
+- **Merge** (default): upserts imported dumps and daily logs; existing unrelated records are kept
+- **Replace** (v2 backups): clears both stores first, then writes the imported set; requires confirmation showing current record counts
+- Immediately reloads dumps, daily logs, and history after import
 
 ### Notes
 - Backups are **local files** — you control where they live
 - No cloud sync, no automatic backup
-- Import is destructive (replaces all local dumps); export first if unsure
+- Replace mode is destructive; export first if unsure
+- Settings also exposes `navigator.storage.persist()` status and a button to request persistent storage when supported
 
 ## Database Migrations
 
 - **Database name:** `braindump-db`
-- **Current version:** `1`
-- **Object store:** `dumps` (keyPath: `id`, index: `createdAt`)
-- **Migration strategy:** Lazy, on-read normalization via `migrateRecord()`
-  - Missing `title` → generated from `createdAt` ("Month Day — Brain Dump")
-  - Missing/invalid `tasks` → empty array
-  - Invalid `preference` values → normalized to `"next"`
-  - Old `status` field (legacy) → ignored
-  - Migrated records are written back in a single transaction if any changes detected
-
-This ensures forward compatibility without a formal versioned migration system (since DB version is still 1).
+- **Current version:** `2`
+- **Object stores:**
+  - `dumps` (keyPath: `id`, index: `createdAt`)
+  - `dailyLogs` (keyPath: `date`, indexes: `monthKey`, `weekKey`, `updatedAt`)
+- **Schema upgrade:** Version 2 upgrade creates the `dailyLogs` store without touching existing `dumps`
+- **Migration strategy:** Normalize on read via `migrateRecord()` and `normalizeDailyLog()`
+  - Missing dump `title` → generated from `createdAt` ("Month Day — Brain Dump")
+  - Missing/invalid dump `tasks` → empty array; preferences normalized to `"next"`
+  - Old dump `status` field (legacy) → ignored
+  - Daily-log `monthKey` and `weekKey` are always recomputed from `date`
+  - String daily-log entries become normalized objects; empty entries are dropped
+  - Migrated dumps are written back in a single transaction if any changes are detected
 
 ## Design Philosophy
 
